@@ -81,11 +81,19 @@ For a real Mac saver test, install the built `Webby.saver`, select Webby for eve
 
 On Windows use .NET 10 and the commands in the [Windows guide](../Windows/README.md). Cross-compiling from a Mac verifies the build. Use a Windows desktop to verify Explorer places it behind the desktop icons, resizing and mixed scaling, and all three native screen saver entry points.
 
-## Packaging and follow-up
+## GitHub releases
 
-Verify the built artifacts before packaging. On macOS the scheme produces both `Webby.app` and `Webby.saver`. For Windows, publish a separate single-file app for x64 and ARM64 and package the corresponding executable as both `Webby.exe` and `Webby.scr`, with redistribution notices. Include Webby’s MIT license and the license and notice files for dependencies redistributed with each binary archive. Use the pinned dependency versions from that build. Keep installers, archives, copied test dashboards, and machine-specific settings out of Git. Record live verification and remaining limitations on the current pull request.
+Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Users update by replacing the app and screen saver. Their settings are stored separately.
 
+1. Build the Mac app and saver with the shared Xcode scheme. On Windows, publish a self-contained single-file build for x64 and ARM64. Put the executable in each Windows ZIP as both `Webby.exe` and `Webby.scr`.
+2. Include Webby’s MIT copyright and permission notices and the license and notice files for redistributed dependencies. Get the notices for the versions pinned by the build. Keep archives and machine-specific settings out of Git.
+3. For Mac ZIPs, strip debug symbols from the app, embedded extension, and saver to remove absolute build paths. Sign the modified bundles again, starting with the embedded extension. Extract the finished ZIP and verify signatures and architectures. For Windows, verify that both filenames contain the same executable and that the bundled WebView2 loader matches the architecture.
+4. Audit the tracked source, reachable Git history, pull request text, and exact ZIPs for credentials, private links, and personal data. Check the author display names as well as email addresses. GitHub’s no-reply email setting still allows a display name in merge metadata. Confirm that distributed saver settings have empty local fallbacks.
+5. Create a SHA-256 checksum file for the three ZIPs. Tag the reviewed commit locally and upload the ZIPs and checksum file to a draft release. Compare the uploaded asset digests against the local files before publishing. After publishing, verify each download while signed out. Keep the previous release available as a rollback.
+6. Mark a package as a preview when native compatibility is still being checked. Identify unsigned or unnotarized downloads in the release notes and link the [compatibility record](compatibility.md).
 
-Before sharing source or downloads publicly, check tracked files, Git history, pull request text, screenshots, and the exact release archives for credentials, local paths, and personal data. An ignore rule only affects future untracked files. Preserve the upstream MIT license and attribution in any public source snapshot.
+### Native checks before the next release
 
-For Mac ZIPs, debug symbols can include absolute build paths. Strip debug symbols from the app, embedded extension, and screen saver binaries before signing the release copies. If you strip an already signed build, sign the modified bundles again from the innermost bundle out. Extract the finished ZIP, verify signatures and architectures, and check the packaged executables and property lists for local paths or machine-specific settings before uploading.
+- On Windows, verify Explorer placement and recovery, reload after wake, pausing on lock and battery, launch at login, and the screen saver’s preview, idle start, and dismissal. Check the WebView2 prompt with the runtime unavailable.
+- On Mac, test the saver after repeated idle starts and dismissals, and confirm that settings entered in Webby reach the native saver. Check Span across mixed display scales and separate Spaces.
+- Use the [results template](compatibility/RESULTS-TEMPLATE.md) to log each live check. Keep those observations separate from cross-builds and isolated browser tests.
