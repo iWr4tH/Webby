@@ -62,6 +62,9 @@ static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern bool EnumDisplayDevices(string display, uint index, ref DisplayDevice device, uint flags);
 
+    [DllImport("kernel32.dll")]
+    internal static extern uint SetThreadExecutionState(uint flags);
+
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LastInput info);
 

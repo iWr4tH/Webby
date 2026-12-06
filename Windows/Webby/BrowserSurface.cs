@@ -26,6 +26,7 @@ sealed class BrowserSurface : Form
         StartPosition = FormStartPosition.Manual;
         if (parent != 0) TopLevel = false;
         else TopMost = saver;
+        if (saver && parent == 0) Font = new Font(Font.FontFamily, 18f);
     }
 
     protected override bool ShowWithoutActivation => parent != 0;

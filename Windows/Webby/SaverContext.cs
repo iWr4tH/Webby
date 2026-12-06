@@ -11,6 +11,7 @@ sealed class SaverContext : ApplicationContext
     private readonly long started = Environment.TickCount64;
     private uint? lastInput = Native.InputTick();
     private Size previewSize;
+    private bool cursorHidden;
 
     internal SaverContext(nint previewParent = 0)
     {
@@ -41,6 +42,12 @@ sealed class SaverContext : ApplicationContext
 
         timer.Tick += (_, _) => CheckHost();
         if (pages.Count != 0) timer.Start();
+        if (pages.Count != 0 && previewParent == 0)
+        {
+            // A full-screen saver hides the pointer like the built-in Windows savers.
+            Cursor.Hide();
+            cursorHidden = true;
+        }
     }
 
     internal bool HasPages => pages.Count != 0;
@@ -86,6 +93,11 @@ sealed class SaverContext : ApplicationContext
     protected override void ExitThreadCore()
     {
         timer.Stop();
+        if (cursorHidden)
+        {
+            Cursor.Show();
+            cursorHidden = false;
+        }
         foreach (BrowserSurface page in pages) page.Dispose();
         pages.Clear();
         base.ExitThreadCore();

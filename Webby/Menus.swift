@@ -167,7 +167,13 @@ extension AppState {
 
 		menu.addSeparator()
 
-		menu.addSettingsItem()
+		menu.addCallbackItem("Wallpaper Settings…", key: ",") {
+			SSApp.showSettings(.wallpaper)
+		}
+
+		menu.addCallbackItem("Screen Saver Settings…") {
+			SSApp.showSettings(.screenSaver)
+		}
 
 		menu.addItem("More")
 			.withSubmenu(createMoreMenu())

@@ -2,85 +2,147 @@ using System.Security;
 
 namespace Webby;
 
+enum SettingsTab { Wallpaper, ScreenSaver, General }
+
+/// <summary>
+/// One settings window with a tab for each part of Webby, so switching between the wallpaper and the
+/// screen saver is a single click. Each tab saves its own file, keeping the two independent.
+/// </summary>
 sealed class SettingsForm : Form
 {
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly TabPage wallpaperTab = new("Wallpaper") { Padding = new Padding(8) };
+    private readonly TabPage saverTab = new("Screen Saver") { Padding = new Padding(8) };
+    private readonly TabPage generalTab = new("General") { Padding = new Padding(8) };
+
+    private readonly CheckBox enabled = new() { Text = "Show a website as the wallpaper", AutoSize = true };
     private readonly TextBox address = new() { Dock = DockStyle.Fill, PlaceholderText = "https://example.org" };
     private readonly CheckedListBox displays = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
     private readonly ComboBox layout = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly CheckBox enabled = new() { Text = "Show wallpaper", AutoSize = true };
     private readonly CheckBox pauseOnBattery = new() { Text = "Deactivate while on battery", AutoSize = true };
-    private readonly CheckBox launchAtLogin = new() { Text = "Launch at login", AutoSize = true };
+    private readonly Button displayWebsites = new() { Text = "Websites by display…", AutoSize = true };
     private readonly Label count = new() { AutoSize = true };
-    private readonly Label help = new() { AutoSize = true, MaximumSize = new Size(420, 0) };
-    private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(420, 0) };
+    private readonly Label help = Hint();
+    private readonly Label status = Hint();
+
+    private readonly CheckBox launchAtLogin = new() { Text = "Launch at login", AutoSize = true };
+    private readonly ComboBox keepAwake = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly Label runtime = Hint();
+    private readonly Button getRuntime = new() { Text = "Get Microsoft WebView2…", AutoSize = true };
+
+    private readonly SaverSettingsPanel saver = new() { Dock = DockStyle.Fill };
+    private readonly Action<WallpaperSettings> onApply;
     private WallpaperSettings stored = new("", WallpaperLayout.Normal, [], false);
     private Display[] connected = [];
     private Dictionary<string, string>? pendingDisplayWebsites;
 
     internal SettingsForm(Action<WallpaperSettings> onApply)
     {
-        Text = "Webby";
+        this.onApply = onApply;
+        Text = "Webby Settings";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        MinimumSize = new Size(450, 420);
-        ClientSize = new Size(455, 420);
+        MinimumSize = new Size(500, 560);
+        ClientSize = new Size(500, 560);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
-        var rows = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1 };
-        rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        for (int index = 0; index < 8; index++) rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        BuildWallpaperTab();
+        saverTab.Controls.Add(saver);
+        BuildGeneralTab();
+        tabs.TabPages.AddRange([wallpaperTab, saverTab, generalTab]);
+        tabs.SelectedIndexChanged += (_, _) =>
+        {
+            if (tabs.SelectedTab == saverTab) saver.Reload();
+            if (tabs.SelectedTab == generalTab) RefreshGeneral();
+        };
+        Controls.Add(tabs);
+    }
 
-        rows.Controls.Add(new Label { Text = "Default wallpaper website", AutoSize = true }, 0, 0);
-        rows.Controls.Add(address, 0, 1);
-        rows.Controls.Add(count, 0, 2);
-        rows.Controls.Add(displays, 0, 3);
-        rows.Controls.Add(layout, 0, 5);
-        rows.Controls.Add(help, 0, 6);
-        rows.Controls.Add(enabled, 0, 7);
-        rows.Controls.Add(pauseOnBattery, 0, 8);
-        rows.Controls.Add(launchAtLogin, 0, 9);
+    internal static Label Hint() => new() { AutoSize = true, MaximumSize = new Size(440, 0), ForeColor = SystemColors.GrayText };
+
+    private void BuildWallpaperTab()
+    {
+        var rows = Rows();
+        rows.RowStyles.Clear();
+        for (int index = 0; index < 13; index++)
+            rows.RowStyles.Add(index == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
+
+        rows.Controls.Add(enabled, 0, 0);
+        rows.Controls.Add(Heading("Website"), 0, 1);
+        rows.Controls.Add(address, 0, 2);
+        rows.Controls.Add(count, 0, 3);
+        rows.Controls.Add(displays, 0, 4);
+        var displayActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        displayActions.Controls.Add(displayWebsites);
+        displayActions.Controls.Add(DisplayButtons.Identify(() => connected));
+        rows.Controls.Add(displayActions, 0, 5);
+        rows.Controls.Add(Heading("Layout"), 0, 6);
+        rows.Controls.Add(layout, 0, 7);
+        rows.Controls.Add(help, 0, 8);
+        rows.Controls.Add(pauseOnBattery, 0, 9);
         rows.Controls.Add(status, 0, 10);
+
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
         var apply = new Button { Text = "Apply", AutoSize = true };
-        var configure = new Button { Text = "Screen saver…", AutoSize = true };
-        var displayWebsites = new Button { Text = "Websites by display…", AutoSize = true };
         buttons.Controls.Add(apply);
-        buttons.Controls.Add(configure);
-        var displayActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-        var identify = DisplayButtons.Identify(() => connected);
-        displayActions.Controls.Add(displayWebsites);
-        displayActions.Controls.Add(identify);
-        rows.Controls.Add(displayActions, 0, 4);
         rows.Controls.Add(buttons, 0, 11);
-        Controls.Add(rows);
-        AcceptButton = apply;
+        wallpaperTab.Controls.Add(rows);
 
-        address.AccessibleName = "Default wallpaper website";
-        displays.AccessibleName = "Displays";
+        address.AccessibleName = "Wallpaper website";
+        displays.AccessibleName = "Wallpaper displays";
         layout.AccessibleName = "Wallpaper layout";
-        layout.Items.AddRange(Enum.GetValues<WallpaperLayout>().Cast<object>().ToArray());
-        layout.SelectedIndexChanged += (_, _) =>
-        {
-            UpdateLayoutDescription();
-            displayWebsites.Enabled = (WallpaperLayout?)layout.SelectedItem != WallpaperLayout.Span;
-        };
+        layout.DisplayMember = nameof(LayoutChoice.Title);
+        layout.Items.AddRange(Enum.GetValues<WallpaperLayout>().Select(value => (object)new LayoutChoice(value)).ToArray());
+        layout.SelectedIndexChanged += (_, _) => UpdateLayoutDescription();
+        enabled.CheckedChanged += (_, _) => UpdateEnabledControls();
         displayWebsites.Click += (_, _) =>
         {
-            using var dialog = new DisplayWebsiteSettingsForm(connected, pendingDisplayWebsites);
+            using var dialog = new DisplayWebsiteSettingsForm(connected, pendingDisplayWebsites,
+                "Leave a display blank to use the wallpaper website.");
             if (dialog.ShowDialog(this) == DialogResult.OK) pendingDisplayWebsites = dialog.Assignments;
         };
         displays.ItemCheck += (_, args) =>
         {
             int change = (args.NewValue == CheckState.Checked ? 1 : 0) - (args.CurrentValue == CheckState.Checked ? 1 : 0);
-            count.Text = $"Displays · {displays.CheckedItems.Count + change} of {connected.Length} selected";
+            UpdateCount(displays.CheckedItems.Count + change);
         };
-        configure.Click += (_, _) =>
+        apply.Click += (_, _) => ApplyWallpaper();
+        address.KeyDown += (_, args) =>
         {
-            using var dialog = new SaverSettingsForm();
-            dialog.ShowDialog(this);
+            if (args.KeyCode != Keys.Enter) return;
+            args.SuppressKeyPress = true;
+            ApplyWallpaper();
+        };
+    }
+
+    private void BuildGeneralTab()
+    {
+        var rows = Rows();
+        rows.Controls.Add(launchAtLogin, 0, 0);
+        rows.Controls.Add(Hint("Start Webby in the system tray when you sign in, and restore the saved wallpaper."), 0, 1);
+        rows.Controls.Add(Heading("Keep awake"), 0, 2);
+        rows.Controls.Add(keepAwake, 0, 3);
+        rows.Controls.Add(Hint("Applies while Webby is running. Windows can still start the screen saver, and "
+            + "“Keep the computer awake” still lets the display turn off on its normal schedule."), 0, 4);
+        rows.Controls.Add(Heading("Browser"), 0, 5);
+        rows.Controls.Add(runtime, 0, 6);
+        rows.Controls.Add(getRuntime, 0, 7);
+        rows.Controls.Add(Hint("Webby’s tray icon reopens settings, reloads the wallpaper, or exits Webby. "
+            + "Windows may place it in the hidden icons area (^) of the taskbar."), 0, 8);
+        generalTab.Controls.Add(rows);
+
+        keepAwake.AccessibleName = "Keep awake";
+        keepAwake.DisplayMember = nameof(KeepAwakeChoice.Title);
+        keepAwake.Items.AddRange(Enum.GetValues<KeepAwake>().Select(value => (object)new KeepAwakeChoice(value)).ToArray());
+        keepAwake.SelectedIndexChanged += (_, _) =>
+        {
+            if (keepAwake.SelectedItem is not KeepAwakeChoice choice || choice.Value == stored.KeepAwake) return;
+            SaveWallpaper(stored with { KeepAwake = choice.Value });
+        };
+        getRuntime.Click += (_, _) =>
+        {
+            if (!BrowserRuntime.OpenDownload())
+                runtime.Text = "Search for “Microsoft Edge WebView2 Runtime” in your browser to install it.";
         };
         launchAtLogin.Click += (_, _) =>
         {
@@ -91,36 +153,83 @@ sealed class SettingsForm : Form
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
             {
                 RefreshLaunchAtLogin();
-                SetStatus("Webby couldn’t change the Windows startup setting.");
+                runtime.Text = "Webby couldn’t change the Windows startup setting.";
             }
         };
-        apply.Click += (_, _) =>
+    }
+
+    internal static TableLayoutPanel Rows()
+    {
+        var rows = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, AutoScroll = true };
+        for (int index = 0; index < 12; index++) rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        return rows;
+    }
+
+    internal static Label Heading(string text) => new()
+    {
+        Text = text,
+        AutoSize = true,
+        Font = new Font(SystemFonts.MessageBoxFont ?? Control.DefaultFont, FontStyle.Bold),
+        Margin = new Padding(3, 10, 3, 3)
+    };
+
+    internal static Label Hint(string text)
+    {
+        var label = Hint();
+        label.Text = text;
+        return label;
+    }
+
+    internal void ShowTab(SettingsTab tab)
+    {
+        tabs.SelectedTab = tab switch
         {
-            string value = address.Text.Trim();
-            var selectedLayout = (WallpaperLayout)(layout.SelectedItem ?? WallpaperLayout.Normal);
-            bool needsDefault = enabled.Checked && (selectedLayout == WallpaperLayout.Span || pendingDisplayWebsites?.Count is not > 0);
-            if ((needsDefault || value.Length > 0) && Website.TryAddress(value, new Size(100, 100)) is null)
-            {
-                SetStatus("Enter a complete http:// or https:// website address.");
-                return;
-            }
-            var checkedIds = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var available = connected.Select(display => display.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var ids = stored.Displays.Where(id => !available.Contains(id) || checkedIds.Contains(id))
-                .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            try
-            {
-                var next = new WallpaperSettings(value, selectedLayout, ids, enabled.Checked, pendingDisplayWebsites, pauseOnBattery.Checked);
-                Preferences.Save(next);
-                stored = next;
-                onApply(next);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                SetStatus("Webby couldn’t save the settings.");
-            }
+            SettingsTab.ScreenSaver => saverTab,
+            SettingsTab.General => generalTab,
+            _ => wallpaperTab
         };
+        if (tab == SettingsTab.ScreenSaver) saver.Reload();
+    }
+
+    private void ApplyWallpaper()
+    {
+        string value = address.Text.Trim();
+        var selectedLayout = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
+        bool needsDefault = enabled.Checked && (selectedLayout == WallpaperLayout.Span || pendingDisplayWebsites?.Count is not > 0);
+        if ((needsDefault || value.Length > 0) && Website.TryAddress(value, new Size(100, 100)) is null)
+        {
+            SetStatus("Enter a complete website address that starts with http:// or https://.");
+            address.Focus();
+            return;
+        }
+        var checkedIds = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var available = connected.Select(display => display.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = stored.Displays.Where(id => !available.Contains(id) || checkedIds.Contains(id))
+            .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        SaveWallpaper(stored with
+        {
+            Address = value,
+            Layout = selectedLayout,
+            Displays = ids,
+            Enabled = enabled.Checked,
+            DisplayWebsites = pendingDisplayWebsites,
+            PauseOnBattery = pauseOnBattery.Checked
+        });
+    }
+
+    private void SaveWallpaper(WallpaperSettings next)
+    {
+        try
+        {
+            Preferences.Save(next);
+            stored = next;
+            onApply(next);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Webby couldn’t save the settings.");
+        }
     }
 
     internal void Populate(WallpaperSettings current, Display[] screens)
@@ -128,11 +237,19 @@ sealed class SettingsForm : Form
         stored = current;
         pendingDisplayWebsites = current.DisplayWebsites;
         address.Text = current.Address;
-        layout.SelectedItem = current.Layout;
-        if (layout.SelectedIndex < 0) layout.SelectedItem = WallpaperLayout.Normal;
+        layout.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<WallpaperLayout>(), current.Layout));
         enabled.Checked = current.Enabled;
         pauseOnBattery.Checked = current.PauseOnBattery;
+        keepAwake.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<KeepAwake>(), current.KeepAwake));
         PopulateDisplays(screens, current.Displays);
+        UpdateEnabledControls();
+    }
+
+    internal void RefreshGeneral()
+    {
+        RefreshLaunchAtLogin();
+        runtime.Text = BrowserRuntime.Description;
+        getRuntime.Visible = !BrowserRuntime.IsAvailable;
     }
 
     internal void RefreshLaunchAtLogin()
@@ -145,7 +262,7 @@ sealed class SettingsForm : Form
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
         {
             launchAtLogin.Enabled = false;
-            SetStatus("Webby couldn’t read the Windows startup setting.");
+            runtime.Text = "Webby couldn’t read the Windows startup setting.";
         }
     }
 
@@ -154,6 +271,7 @@ sealed class SettingsForm : Form
         var selected = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id)
             .Concat(stored.Displays.Where(id => !connected.Any(display => display.Id == id))).ToArray();
         PopulateDisplays(screens, selected);
+        saver.UpdateDisplays(screens);
     }
 
     private void PopulateDisplays(Display[] screens, string[] selected)
@@ -164,27 +282,170 @@ sealed class SettingsForm : Form
         {
             var screen = screens[index];
             bool isChecked = selected.Length == 0 ? index == 0 : selected.Contains(screen.Id, StringComparer.OrdinalIgnoreCase);
-            displays.Items.Add($"Display {index + 1} · {screen.Bounds.Width} × {screen.Bounds.Height}", isChecked);
+            displays.Items.Add(DisplayButtons.Title(screens, index), isChecked);
         }
-        count.Text = $"Displays · {displays.CheckedItems.Count} of {screens.Length} selected";
+        UpdateCount(displays.CheckedItems.Count);
     }
+
+    private void UpdateCount(int selected) =>
+        count.Text = $"Displays · {selected} of {connected.Length} selected";
 
     internal void SetStatus(string value) => status.Text = value;
 
+    private void UpdateEnabledControls()
+    {
+        foreach (Control control in new Control[] { address, displays, layout, displayWebsites, pauseOnBattery })
+            control.Enabled = enabled.Checked;
+        UpdateLayoutDescription();
+    }
+
     private void UpdateLayoutDescription()
     {
-        help.Text = (WallpaperLayout)(layout.SelectedItem ?? WallpaperLayout.Normal) switch
+        var value = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
+        help.Text = LayoutChoice.Describe(value);
+        displayWebsites.Enabled = enabled.Checked && value is WallpaperLayout.Repeat or WallpaperLayout.Fill or WallpaperLayout.Tile;
+    }
+
+    private sealed record LayoutChoice(WallpaperLayout Value)
+    {
+        public string Title => Value switch
         {
-            WallpaperLayout.Normal => "Show the website on the first selected display.",
-            WallpaperLayout.Repeat => "Show a page on each selected display. Use Websites by display to pick separate sites.",
-            WallpaperLayout.Span => "Show the default website across the selected displays. Separate websites are kept for other layouts.",
-            WallpaperLayout.Fill => "Crop a direct image to fill each selected display.",
-            WallpaperLayout.Tile => "Repeat a direct image at its original size on each selected display.",
+            WallpaperLayout.Normal => "One display",
+            WallpaperLayout.Repeat => "Each display (choose a website per display)",
+            WallpaperLayout.Span => "Span one website across the displays",
+            WallpaperLayout.Fill => "Image: fill each display",
+            WallpaperLayout.Tile => "Image: tile on each display",
+            _ => Value.ToString()
+        };
+
+        internal static string Describe(WallpaperLayout value) => value switch
+        {
+            WallpaperLayout.Normal => "Shows the website on the first checked display only.",
+            WallpaperLayout.Repeat => "Shows a page on every checked display. Use Websites by display to give a display its own website; the others show the website above.",
+            WallpaperLayout.Span => "Stretches one page across all checked displays as if they were one big screen. It uses the website above; websites by display are kept for later.",
+            WallpaperLayout.Fill => "For a direct image address: fills each checked display, cropping as needed.",
+            WallpaperLayout.Tile => "For a direct image address: repeats the image at its original size on each checked display.",
             _ => ""
         };
     }
+
+    private sealed record KeepAwakeChoice(KeepAwake Value)
+    {
+        public string Title => KeepAwakeState.Title(Value);
+    }
 }
 
+/// <summary>Screen saver settings, shown as a tab in Webby Settings and as the dialog Windows opens.</summary>
+sealed class SaverSettingsPanel : UserControl
+{
+    private readonly TextBox input = new() { Dock = DockStyle.Fill, PlaceholderText = "https://example.org", AccessibleName = "Screen saver website" };
+    private readonly CheckBox span = new() { AutoSize = true, Text = "Span one website across all displays" };
+    private readonly Button displayWebsites = new() { Text = "Websites by display…", AutoSize = true };
+    private readonly Label displayHelp = SettingsForm.Hint();
+    private readonly Label status = SettingsForm.Hint();
+    private Dictionary<string, string>? assignments;
+    private Display[] connected = Displays.Connected();
+
+    internal event EventHandler? Saved;
+
+    internal SaverSettingsPanel(bool dialog = false)
+    {
+        var rows = SettingsForm.Rows();
+        rows.Controls.Add(SettingsForm.Heading("Website"), 0, 0);
+        rows.Controls.Add(input, 0, 1);
+        rows.Controls.Add(SettingsForm.Hint("The screen saver uses its own website and a fresh, muted browser session each time. "
+            + "Choose a page that opens without signing in."), 0, 2);
+        rows.Controls.Add(SettingsForm.Heading("Displays"), 0, 3);
+        rows.Controls.Add(span, 0, 4);
+        var displayActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        displayActions.Controls.Add(displayWebsites);
+        displayActions.Controls.Add(DisplayButtons.Identify(() => connected));
+        rows.Controls.Add(displayActions, 0, 5);
+        rows.Controls.Add(displayHelp, 0, 6);
+        rows.Controls.Add(status, 0, 7);
+
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
+        var save = new Button { Text = "Save", AutoSize = true };
+        buttons.Controls.Add(save);
+        if (dialog)
+            buttons.Controls.Add(new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel });
+        var preview = new Button { Text = "Preview", AutoSize = true };
+        var windowsSettings = new Button { Text = "Use as Windows screen saver…", AutoSize = true };
+        buttons.Controls.Add(preview);
+        if (!dialog) buttons.Controls.Add(windowsSettings);
+        rows.Controls.Add(buttons, 0, 8);
+        rows.Controls.Add(SettingsForm.Hint("Windows decides when the screen saver starts and whether to ask for your password. "
+            + "Set the wait time in Windows Screen Saver Settings."), 0, 9);
+        Controls.Add(rows);
+        SaveButton = save;
+
+        span.CheckedChanged += (_, _) => UpdateDisplayOptions();
+        displayWebsites.Click += (_, _) =>
+        {
+            using var picker = new DisplayWebsiteSettingsForm(connected, assignments,
+                "Leave a display blank to use the screen saver website.");
+            if (picker.ShowDialog(this) == DialogResult.OK) assignments = picker.Assignments;
+        };
+        save.Click += (_, _) => { if (Save()) Saved?.Invoke(this, EventArgs.Empty); };
+        preview.Click += (_, _) =>
+        {
+            if (!Save()) return;
+            if (!Shell.PreviewScreenSaver()) status.Text = "Webby couldn’t start the preview.";
+        };
+        windowsSettings.Click += (_, _) =>
+        {
+            if (!Save()) return;
+            status.Text = Shell.InstallScreenSaver() ?? "In Screen Saver Settings, check that Webby is selected and choose the wait time.";
+        };
+        Reload();
+    }
+
+    internal Button SaveButton { get; }
+
+    internal void Reload()
+    {
+        var settings = Preferences.Saver();
+        input.Text = settings.Address;
+        span.Checked = settings.Span;
+        assignments = settings.DisplayWebsites;
+        status.Text = BrowserRuntime.IsAvailable ? "" : BrowserRuntime.Description;
+        UpdateDisplayOptions();
+    }
+
+    internal void UpdateDisplays(Display[] screens) => connected = screens;
+
+    private void UpdateDisplayOptions()
+    {
+        displayWebsites.Enabled = !span.Checked;
+        displayHelp.Text = span.Checked
+            ? "One page stretches across every display. Websites by display are kept for when Span is off."
+            : "Each display shows its own page. Use Websites by display to give a display a different website.";
+    }
+
+    private bool Save()
+    {
+        string value = input.Text.Trim();
+        if (value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
+        {
+            status.Text = "Enter a complete website address that starts with http:// or https://.";
+            input.Focus();
+            return false;
+        }
+        try
+        {
+            Preferences.Save(new SaverSettings(value, span.Checked, assignments));
+            status.Text = "Saved.";
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            status.Text = "Webby couldn’t save the screen saver settings.";
+            return false;
+        }
+    }
+}
+
+/// <summary>The dialog Windows opens from Screen Saver Settings → Settings.</summary>
 sealed class SaverSettingsForm : Form
 {
     internal SaverSettingsForm()
@@ -196,72 +457,14 @@ sealed class SaverSettingsForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(455, 232);
-        var settings = Preferences.Saver();
-        var assignments = settings.DisplayWebsites;
-        var rows = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16) };
-        var input = new TextBox
-        {
-            Text = settings.Address,
-            Dock = DockStyle.Fill,
-            PlaceholderText = "https://example.org",
-            AccessibleName = "Default screen saver website"
-        };
-        var span = new CheckBox { AutoSize = true, Text = "Span across displays", Checked = settings.Span };
-        var status = new Label { AutoSize = true, MaximumSize = new Size(380, 0) };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
-        var save = new Button { Text = "Save", AutoSize = true };
-        var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
-        buttons.Controls.Add(save);
-        buttons.Controls.Add(cancel);
-        var displayWebsites = new Button { Text = "Websites by display…", AutoSize = true, Enabled = !span.Checked };
-        var displayHelp = new Label { AutoSize = true, MaximumSize = new Size(410, 0) };
-        void UpdateDisplayOptions()
-        {
-            displayWebsites.Enabled = !span.Checked;
-            displayHelp.Text = span.Checked
-                ? "Span uses the default website. Separate websites are kept for later."
-                : "Use the default website on every display or choose separate websites.";
-        }
-        span.CheckedChanged += (_, _) => UpdateDisplayOptions();
-        UpdateDisplayOptions();
-        displayWebsites.Click += (_, _) =>
-        {
-            using var dialog = new DisplayWebsiteSettingsForm(Displays.Connected(), assignments);
-            if (dialog.ShowDialog(this) == DialogResult.OK) assignments = dialog.Assignments;
-        };
-        rows.Controls.Add(new Label { Text = "Default screen saver website", AutoSize = true }, 0, 0);
-        rows.Controls.Add(input, 0, 1);
-        rows.Controls.Add(new Label { Text = "Use a website that opens without signing in.", AutoSize = true }, 0, 2);
-        rows.Controls.Add(span, 0, 3);
-        var displayActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-        displayActions.Controls.Add(displayWebsites);
-        displayActions.Controls.Add(DisplayButtons.Identify(Displays.Connected));
-        rows.Controls.Add(displayActions, 0, 4);
-        rows.Controls.Add(displayHelp, 0, 5);
-        rows.Controls.Add(status, 0, 6);
-        rows.Controls.Add(buttons, 0, 7);
-        Controls.Add(rows);
-        AcceptButton = save;
-        CancelButton = cancel;
-        save.Click += (_, _) =>
-        {
-            string value = input.Text.Trim();
-            if (value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
-            {
-                status.Text = "Enter a complete http:// or https:// address.";
-                return;
-            }
-            try
-            {
-                Preferences.Save(new SaverSettings(value, span.Checked, assignments));
-                DialogResult = DialogResult.OK;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                status.Text = "Webby couldn’t save the screen saver settings.";
-            }
-        };
+        ClientSize = new Size(480, 400);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        var panel = new SaverSettingsPanel(dialog: true) { Dock = DockStyle.Fill };
+        panel.Saved += (_, _) => DialogResult = DialogResult.OK;
+        Controls.Add(panel);
+        AcceptButton = panel.SaveButton;
+        CancelButton = panel.Controls.OfType<TableLayoutPanel>().SelectMany(rows => rows.Controls.OfType<FlowLayoutPanel>())
+            .SelectMany(flow => flow.Controls.OfType<Button>()).FirstOrDefault(button => button.DialogResult == DialogResult.Cancel);
     }
 }
 
@@ -269,7 +472,7 @@ sealed class DisplayWebsiteSettingsForm : Form
 {
     internal Dictionary<string, string> Assignments { get; }
 
-    internal DisplayWebsiteSettingsForm(Display[] screens, IReadOnlyDictionary<string, string>? websites)
+    internal DisplayWebsiteSettingsForm(Display[] screens, IReadOnlyDictionary<string, string>? websites, string helpText)
     {
         Assignments = websites is null ? new(StringComparer.OrdinalIgnoreCase) : new(websites, StringComparer.OrdinalIgnoreCase);
         Text = "Websites by display";
@@ -279,27 +482,27 @@ sealed class DisplayWebsiteSettingsForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(520, Math.Clamp(155 + 34 * screens.Length, 210, 440));
+        ClientSize = new Size(560, Math.Clamp(155 + 34 * screens.Length, 210, 440));
 
         var rows = new TableLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 2, Padding = new Padding(14) };
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var help = new Label { Text = "Enter separate addresses or leave a display blank to use the default website.", AutoSize = true };
+        var help = new Label { Text = helpText, AutoSize = true };
         rows.Controls.Add(help, 0, 0);
         rows.SetColumnSpan(help, 2);
         var inputs = new Dictionary<string, TextBox>();
         for (int index = 0; index < screens.Length; index++)
         {
             Display display = screens[index];
-            string label = $"Display {index + 1} · {display.Bounds.Width} × {display.Bounds.Height}";
+            string label = DisplayButtons.Title(screens, index);
             var field = new TextBox
             {
                 Dock = DockStyle.Fill,
-                PlaceholderText = "Use default website",
+                PlaceholderText = "Same as the main website",
                 AccessibleName = label,
                 Text = Assignments.GetValueOrDefault(display.Id) ?? ""
             };
-            rows.Controls.Add(new Label { Text = label, AutoSize = true }, 0, index + 1);
+            rows.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, index + 1);
             rows.Controls.Add(field, 1, index + 1);
             inputs[display.Id] = field;
         }
@@ -325,7 +528,7 @@ sealed class DisplayWebsiteSettingsForm : Form
             {
                 if (field.Text.Trim().Length > 0 && Website.TryAddress(field.Text, new Size(100, 100)) is null)
                 {
-                    status.Text = "Use a complete http:// or https:// address.";
+                    status.Text = "Use a complete address that starts with http:// or https://.";
                     field.Focus();
                     return;
                 }
@@ -349,5 +552,13 @@ static class DisplayButtons
         button.AccessibleDescription = "Show each display’s number on its screen for three seconds.";
         button.Click += (_, _) => DisplayIdentifier.ShowFor(displays());
         return button;
+    }
+
+    /// <summary>The label used everywhere a display is listed. Display 1 is always the main display.</summary>
+    internal static string Title(Display[] screens, int index)
+    {
+        var bounds = screens[index].Bounds;
+        string main = index == 0 ? " (main)" : "";
+        return $"Display {index + 1}{main} · {bounds.Width} × {bounds.Height}";
     }
 }

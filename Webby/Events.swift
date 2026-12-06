@@ -99,6 +99,13 @@ extension AppState {
 			}
 			.store(in: &cancellables)
 
+		Defaults.publisher(.keepAwake)
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in updateKeepAwake() }
+			.store(in: &cancellables)
+
+		ScreenSaverSync.shared.start()
+
 		Defaults.publisher(.deactivateOnBattery)
 			.sink { [self] _ in
 				setEnabledStatus()

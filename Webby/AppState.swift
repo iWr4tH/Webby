@@ -1,4 +1,5 @@
 import SwiftUI
+import IOKit.pwr_mgt
 
 @MainActor
 final class AppState: ObservableObject {
@@ -41,6 +42,11 @@ final class AppState: ObservableObject {
 	private var primaryDisplayID: UUID?
 	private var recreateOnEnable = false
 	private var secondarySurfaces = [UUID: WallpaperSurface]()
+	/// Span shows each display's slice of one canvas in its own window. See `WallpaperGeometry.spansWithWindowPerDisplay`.
+	private var isSpanSplitAcrossWindows = false
+	/// The size of the whole Span canvas, used for `[[screenWidth]]` and `[[screenHeight]]`.
+	private var spanViewport: CGSize?
+	private var keepAwakeAssertion = IOPMAssertionID(0)
 	private var wallpaperWindows: [DesktopWindow] {
 		[desktopWindow] + secondarySurfaces.values.map(\.window)
 	}
@@ -194,12 +200,23 @@ final class AppState: ObservableObject {
 		}
 
 		primaryDisplayID = first.uuid
-		let firstFrame = WallpaperLayout.frame(for: first)
-		let primaryFrames = layout == .span ? screens.map(WallpaperLayout.frame(for:)) : [firstFrame]
-		desktopWindow.apply(WallpaperGeometry(frames: primaryFrames))
+		let frames = screens.map(WallpaperLayout.frame(for:))
+		let spanGeometry = WallpaperGeometry(frames: frames)
+		isSpanSplitAcrossWindows = layout == .span && WallpaperGeometry.spansWithWindowPerDisplay(
+			scales: screens.map(\.backingScaleFactor),
+			displaysHaveSeparateSpaces: NSScreen.screensHaveSeparateSpaces
+		)
+
+		if isSpanSplitAcrossWindows {
+			desktopWindow.apply(spanGeometry, showing: frames[0])
+		} else if layout == .span {
+			desktopWindow.apply(spanGeometry)
+		} else {
+			desktopWindow.apply(WallpaperGeometry(frames: [frames[0]]))
+		}
 		webViewController.wallpaperLayout = layout
 
-		let additionalScreens = layout == .normal || layout == .span ? [] : Array(screens.dropFirst())
+		let additionalScreens = layout == .normal || (layout == .span && !isSpanSplitAcrossWindows) ? [] : Array(screens.dropFirst())
 		let additionalIDs = Set(additionalScreens.compactMap(\.uuid))
 
 		for id in Array(secondarySurfaces.keys) where !additionalIDs.contains(id) {
@@ -212,9 +229,16 @@ final class AppState: ObservableObject {
 			}
 			let surface = secondarySurfaces[id] ?? WallpaperSurface()
 			surface.controller.wallpaperLayout = layout
-			surface.window.apply(WallpaperGeometry(frames: [WallpaperLayout.frame(for: screen)]))
+			let frame = WallpaperLayout.frame(for: screen)
+			if isSpanSplitAcrossWindows {
+				surface.window.apply(spanGeometry, showing: frame)
+			} else {
+				surface.window.apply(WallpaperGeometry(frames: [frame]))
+			}
 			secondarySurfaces[id] = surface
 		}
+
+		spanViewport = layout == .span ? spanGeometry.bounds.size : nil
 
 		guard isEnabled else {
 			return
@@ -284,7 +308,7 @@ final class AppState: ObservableObject {
 			window.setWebView(controller.webView)
 		}
 
-		let address = try website.map { try replacePlaceholders(of: $0.url, viewport: window.frame.size) } ?? URL("about:blank")
+		let address = try website.map { try replacePlaceholders(of: $0.url, viewport: spanViewport ?? window.frame.size) } ?? URL("about:blank")
 		if force || controller.requestedURL != address {
 			if controller === webViewController {
 				webViewError = nil
@@ -302,7 +326,34 @@ final class AppState: ObservableObject {
 			return nil
 		}
 
-		return try replacePlaceholders(of: url, viewport: desktopWindow.frame.size)
+		return try replacePlaceholders(of: url, viewport: spanViewport ?? desktopWindow.frame.size)
+	}
+
+	/**
+	Hold off sleep while Webby runs, as chosen in General settings.
+
+	“Keep the computer awake” still lets the display sleep and the screen saver start. Keeping the display awake also stops the screen saver from starting, like a playing video does.
+	*/
+	func updateKeepAwake() {
+		if keepAwakeAssertion != 0 {
+			IOPMAssertionRelease(keepAwakeAssertion)
+			keepAwakeAssertion = 0
+		}
+
+		let type: String
+		switch Defaults[.keepAwake] {
+		case .off:
+			return
+		case .system:
+			type = kIOPMAssertionTypePreventUserIdleSystemSleep
+		case .systemAndDisplay:
+			type = kIOPMAssertionTypePreventUserIdleDisplaySleep
+		}
+
+		var assertion = IOPMAssertionID(0)
+		if IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Webby keep awake setting" as CFString, &assertion) == kIOReturnSuccess {
+			keepAwakeAssertion = assertion
+		}
 	}
 
 	private func replacePlaceholders(of url: URL, viewport: CGSize) throws -> URL {

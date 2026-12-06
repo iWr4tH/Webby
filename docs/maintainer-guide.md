@@ -24,9 +24,25 @@ Wallpaper and screen saver have independent defaults and display assignments. Ke
 
 The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the macOS color and template assets and the matching Windows icon from one design.
 
+## Settings layout
+
+Both editions use one settings window with **Wallpaper**, **Screen Saver**, and **General** tabs (the Mac adds **Shortcuts**). The menu bar or tray menu opens the Wallpaper or Screen Saver tab directly. Keep layout titles, descriptions, and the **Keep awake** choices (`Off`, `Keep the computer awake`, `Keep the computer and display awake`) worded the same on both platforms.
+
+Keep awake uses an IOKit power assertion on macOS (`AppState.updateKeepAwake`) and `SetThreadExecutionState` on Windows (`WallpaperContext.ApplyKeepAwake`). Both last only while Webby runs and never change system power settings.
+
+## Mac screen saver settings sync
+
+The app and `Webby.saver` live in different sandboxes (the saver runs inside Apple’s `legacyScreenSaver`). `Webby/ScreenSaverSync.swift` and `ScreenSaver/WebbyScreenSaverView.m` exchange the saver settings as a JSON string in the distributed notifications `ca.iwr4th.Webby.ScreenSaver.request` and `ca.iwr4th.Webby.ScreenSaver.settings`. Each side keeps a `revision` timestamp and adopts only newer settings. A saver view posts a request with its own settings when it is created; Webby adopts newer ones (from Options) or replies with its own. Saving in Webby also posts the settings so a running preview reloads. The saver stores what it receives in its own `ScreenSaverDefaults`, so it keeps working when Webby is not running.
+
+The saver observes `com.apple.screensaver.willstop` and removes its web view, because the host on macOS 14 and later may not call `stopAnimation` after dismissal. It reloads on `com.apple.screensaver.didstart` if the host reuses a view.
+
+## Mac wallpaper Span windows
+
+Span uses one `DesktopWindow` when every checked display has the same backing scale and **Displays have separate Spaces** is off. Otherwise (`WallpaperGeometry.spansWithWindowPerDisplay`) each display gets its own window whose web view is the size of the whole canvas, offset to that display’s slice, as the saver does. This keeps text sharp on mixed-scale displays and keeps Span visible when each display has its own Spaces. The page instances are independent.
+
 ## macOS screen saver choices
 
-Repeat fits a separate website to each monitor that macOS assigns to Webby. In **Span across displays**, each WebKit view receives the same full viewport in macOS logical points. The saver clips each instance to the monitor’s slice and respects the monitor positions set in Displays. The macOS screen saver host provides one view per display, so the page instances have independent JavaScript and browser storage. Visual transitions that need to align should use shared time or server state. The small System Settings preview uses its own size.
+Repeat fits a separate website to each monitor that macOS assigns to Webby. The app bundles `Webby.saver` in its Resources so the Screen Saver tab can install it. In **Span across displays**, each WebKit view receives the same full viewport in macOS logical points. The saver clips each instance to the monitor’s slice and respects the monitor positions set in Displays. The macOS screen saver host provides one view per display, so the page instances have independent JavaScript and browser storage. Visual transitions that need to align should use shared time or server state. The small System Settings preview uses its own size.
 
 Choose Webby separately on displays or Spaces where macOS is still using a different saver. In Wallpaper settings, use the Window menu to move System Settings to a different monitor, then reopen Screen Saver and check the chosen saver there. Avoid changing wallpaper, screen sleep, or lock timing while diagnosing a rendering issue.
 

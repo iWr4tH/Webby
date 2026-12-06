@@ -69,6 +69,11 @@ Expect(WallpaperPlan.Create(WallpaperPlan.Select(displays, saved), WallpaperLayo
 Expect(BrowserViewport.UsesDisplayScale(WallpaperLayout.Repeat), "Repeat follows the monitor DPI.");
 Expect(!BrowserViewport.UsesDisplayScale(WallpaperLayout.Span), "Span keeps the same scale across the canvas.");
 
+Expect(KeepAwakeState.ExecutionState(KeepAwake.Off) == KeepAwakeState.Continuous, "Off releases any earlier keep-awake request.");
+Expect(KeepAwakeState.ExecutionState(KeepAwake.System) == (KeepAwakeState.Continuous | KeepAwakeState.SystemRequired),
+    "Keeping the computer awake still lets the display sleep.");
+Expect((KeepAwakeState.ExecutionState(KeepAwake.SystemAndDisplay) & KeepAwakeState.DisplayRequired) != 0, "The display option keeps the display on.");
+
 var preferencesFolder = Directory.CreateTempSubdirectory("webby-test-");
 try
 {
@@ -80,6 +85,9 @@ try
         "An upgrade keeps wallpaper and display selection with battery pause off.");
     File.WriteAllText(wallpaperFile, """{"Address":"https://example.org/","Layout":1,"Displays":["left"],"Enabled":true,"PauseOnBattery":true}""");
     Expect(Preferences.Read(wallpaperFile, wallpaperDefaults).PauseOnBattery, "Saved battery pause survives reload.");
+    Expect(oldWallpaper.KeepAwake == KeepAwake.Off, "An upgrade leaves keep awake off.");
+    File.WriteAllText(wallpaperFile, """{"Address":"","Layout":0,"Displays":[],"Enabled":false,"KeepAwake":2}""");
+    Expect(Preferences.Read(wallpaperFile, wallpaperDefaults).KeepAwake == KeepAwake.SystemAndDisplay, "Saved keep awake survives reload.");
 
     var file = Path.Combine(preferencesFolder.FullName, "screensaver.json");
     var defaults = new SaverSettings("");

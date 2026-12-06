@@ -14,7 +14,7 @@ extension AppState {
 				"""
 				Open Webby in the menu bar and choose “Add Website…” to set a live wallpaper.
 
-				Choose displays and a layout in Settings. Use Browsing Mode to interact with a page or sign in.
+				Settings has a Wallpaper tab for displays and layout, and a Screen Saver tab for the screen saver’s own website. Use Browsing Mode to interact with a page or sign in.
 				""",
 			buttonTitles: ["Get Started"]
 		)

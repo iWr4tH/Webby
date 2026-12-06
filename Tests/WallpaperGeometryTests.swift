@@ -26,6 +26,13 @@ struct WallpaperGeometryTests {
 
 		precondition(WallpaperGeometry(frames: []).bounds.isNull)
 		precondition(WallpaperGeometry(frames: [portrait]).localFrames == [CGRect(origin: .zero, size: portrait.size)])
+		precondition(mixedScale.canvas(in: scaled4K) == CGRect(x: -1920, y: 0, width: 4480, height: 1440))
+		precondition(mixedScale.canvas(in: center) == CGRect(x: 0, y: 0, width: 4480, height: 1440))
+		precondition(staggered.canvas(in: portrait) == CGRect(x: -1968, y: -180, width: 2868, height: 1780))
+		precondition(WallpaperGeometry.spansWithWindowPerDisplay(scales: [1, 2], displaysHaveSeparateSpaces: false))
+		precondition(WallpaperGeometry.spansWithWindowPerDisplay(scales: [2, 2], displaysHaveSeparateSpaces: true))
+		precondition(!WallpaperGeometry.spansWithWindowPerDisplay(scales: [2, 2], displaysHaveSeparateSpaces: false))
+		precondition(!WallpaperGeometry.spansWithWindowPerDisplay(scales: [1], displaysHaveSeparateSpaces: true))
 		print("Wallpaper geometry tests passed.")
 	}
 }

@@ -42,6 +42,8 @@
 		A1B2C3D40000000000000115 /* ScreenSaver.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000105 /* ScreenSaver.framework */; };
 		A1B2C3D40000000000000116 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000106 /* WebKit.framework */; };
 		A1B2C3D40000000000000117 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000107 /* Cocoa.framework */; };
+		A1B2C3D40000000000000181 /* ScreenSaverSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000180 /* ScreenSaverSync.swift */; };
+		A1B2C3D40000000000000182 /* Webby.saver in Embed Screen Saver */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000100 /* Webby.saver */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,6 +53,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = E32AD6A826D2718B0008D900;
 			remoteInfo = ShareExtension;
+		};
+		A1B2C3D40000000000000183 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E32421282384E9D700D28A91 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D40000000000000140;
+			remoteInfo = "Webby Screen Saver";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -66,6 +75,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D40000000000000185 /* Embed Screen Saver */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 7;
+			files = (
+				A1B2C3D40000000000000182 /* Webby.saver in Embed Screen Saver */,
+			);
+			name = "Embed Screen Saver";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -73,6 +93,7 @@
 		A1B2C3D4000000000000010B /* WebbyDisplayIdentifiers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebbyDisplayIdentifiers.h; sourceTree = "<group>"; };
 		A1B2C3D40000000000000108 /* WebbySaverSpan.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WebbySaverSpan.m; sourceTree = "<group>"; };
 		A1B2C3D40000000000000109 /* WebbySaverSpan.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebbySaverSpan.h; sourceTree = "<group>"; };
+		A1B2C3D40000000000000180 /* ScreenSaverSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverSync.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000002 /* WallpaperLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperLayout.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000001 /* WallpaperGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperGeometry.swift; sourceTree = "<group>"; };
 		E30FD88823C4515200C716E9 /* SSWebView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = SSWebView.swift; sourceTree = "<group>"; usesTabs = 1; };
@@ -180,6 +201,7 @@
 				E3FAF814264333D300CF7963 /* Website.swift */,
 				A1B2C3D40000000000000001 /* WallpaperGeometry.swift */,
 				A1B2C3D40000000000000002 /* WallpaperLayout.swift */,
+				A1B2C3D40000000000000180 /* ScreenSaverSync.swift */,
 				E32421462384EB4E00D28A91 /* DesktopWindow.swift */,
 				E30FD88823C4515200C716E9 /* SSWebView.swift */,
 				E32421592384FBE500D28A91 /* WebViewController.swift */,
@@ -261,11 +283,13 @@
 				E324212D2384E9D700D28A91 /* Frameworks */,
 				E324212E2384E9D700D28A91 /* Resources */,
 				E32AD6B726D2718B0008D900 /* Embed Foundation Extensions */,
+				A1B2C3D40000000000000185 /* Embed Screen Saver */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				E32AD6B526D2718B0008D900 /* PBXTargetDependency */,
+				A1B2C3D40000000000000184 /* PBXTargetDependency */,
 			);
 			name = Webby;
 			packageProductDependencies = (
@@ -386,6 +410,7 @@
 				E32421342384E9D700D28A91 /* AppState.swift in Sources */,
 				A1B2C3D40000000000000011 /* WallpaperGeometry.swift in Sources */,
 				A1B2C3D40000000000000012 /* WallpaperLayout.swift in Sources */,
+				A1B2C3D40000000000000181 /* ScreenSaverSync.swift in Sources */,
 				A1B2C3D40000000000000170 /* WebbyDisplayIdentifiers.m in Sources */,
 				E32421472384EB4E00D28A91 /* DesktopWindow.swift in Sources */,
 				E32421582384F0E600D28A91 /* Utilities.swift in Sources */,
@@ -427,6 +452,11 @@
 			isa = PBXTargetDependency;
 			target = E32AD6A826D2718B0008D900 /* Share Extension */;
 			targetProxy = E32AD6B426D2718B0008D900 /* PBXContainerItemProxy */;
+		};
+		A1B2C3D40000000000000184 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D40000000000000140 /* Webby Screen Saver */;
+			targetProxy = A1B2C3D40000000000000183 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -680,6 +710,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = ScreenSaver/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MACH_O_TYPE = mh_bundle;
 				PRODUCT_BUNDLE_IDENTIFIER = ca.iwr4th.Webby.ScreenSaver;
 				PRODUCT_NAME = Webby;
@@ -697,6 +728,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = ScreenSaver/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MACH_O_TYPE = mh_bundle;
 				PRODUCT_BUNDLE_IDENTIFIER = ca.iwr4th.Webby.ScreenSaver;
 				PRODUCT_NAME = Webby;
