@@ -11,15 +11,17 @@ static class Program
         switch (command.Mode)
         {
             case RunMode.Settings:
+            case RunMode.Background:
                 using (var instance = new Mutex(true, @"Local\Webby.Wallpaper", out bool created))
                 {
                     if (!created)
                     {
-                        MessageBox.Show("Webby is already running. Open its settings from the system tray.", "Webby");
+                        if (command.Mode == RunMode.Settings)
+                            MessageBox.Show("Webby is already running. Open its settings from the system tray.", "Webby");
                         return;
                     }
 
-                    using var wallpaper = new WallpaperContext();
+                    using var wallpaper = new WallpaperContext(showSettings: command.Mode == RunMode.Settings);
                     Application.Run(wallpaper);
                 }
                 break;

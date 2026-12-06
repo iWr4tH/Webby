@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Webby;
 
-record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displays, bool Enabled, Dictionary<string, string>? DisplayWebsites = null);
+record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displays, bool Enabled, Dictionary<string, string>? DisplayWebsites = null,
+    bool PauseOnBattery = false);
 record SaverSettings(string Address, bool Span = false, Dictionary<string, string>? DisplayWebsites = null);
 
 static class Preferences

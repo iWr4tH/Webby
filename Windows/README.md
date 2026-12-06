@@ -14,6 +14,12 @@ Normal uses the first selected display. Repeat runs a copy of the same page on e
 
 For direct images, Fill keeps the aspect ratio and crops as needed. Tile repeats the image at its original size. For normal websites, both modes load the page at each selected display’s viewport size. Websites in wallpaper mode are muted and mouse clicks go to the desktop.
 
+## Wallpaper while away
+
+Webby pauses the wallpaper while Windows is locked and reloads it after wake. To pause it while on battery, check **Deactivate while on battery** and choose **Apply**. These settings leave the native screen saver independent.
+
+**Launch at login** registers the current location of Webby for your Windows account. Webby starts in the system tray and restores the saved wallpaper. If you move the executable, turn the option off and back on from the new folder. Windows Startup Apps can also disable a registered program.
+
 ## Screen saver
 
 Right-click **Webby.scr** and choose **Install**. Select Webby in Windows Screen Saver Settings. Use **Settings** to enter a separate website address, and **Preview** to try it. Windows controls the idle timer and the sign-in screen when you resume.

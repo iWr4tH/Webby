@@ -51,6 +51,14 @@ Expect(Launch.Parse(["/S"], true).Mode == RunMode.RunSaver, "Windows can start t
 Expect(Launch.Parse(["/p", "42"], true) == new Launch(RunMode.PreviewSaver, 42), "The preview can use the provided window.");
 Expect(Launch.Parse(["/c:42"], true) == new Launch(RunMode.ConfigureSaver, 42), "Configuration can be owned by a Windows dialog.");
 Expect(Launch.Parse(["/p:0"], true).Mode == RunMode.Invalid, "Invalid preview handles cannot start a full-screen saver.");
+Expect(Launch.Parse(["--background"], false).Mode == RunMode.Background, "Login starts without opening settings.");
+Expect(Launch.Parse(["--background"], true).Mode == RunMode.Invalid, "The screen saver cannot start wallpaper at login.");
+Expect(Launch.Parse(["--background", "1"], false).Mode == RunMode.Invalid, "Background mode accepts no extra argument.");
+Expect(WallpaperPlan.Activity(true, true, false, false) == WallpaperActivity.Locked, "Lock pauses an enabled wallpaper.");
+Expect(WallpaperPlan.Activity(true, false, true, true) == WallpaperActivity.OnBattery, "Battery pause applies when enabled.");
+Expect(WallpaperPlan.Activity(true, false, false, true) == WallpaperActivity.Ready, "Battery use keeps wallpaper when pause is off.");
+Expect(WallpaperPlan.Activity(true, false, true, false) == WallpaperActivity.Ready, "Restored power allows wallpaper.");
+Expect(WallpaperPlan.Activity(false, false, false, false) == WallpaperActivity.Off, "Power and unlock cannot override manual off.");
 var scaled = new Size(3840, 2160);
 Expect(BrowserViewport.CssSize(scaled, 1.5, WallpaperLayout.Repeat) == new Size(2560, 1440), "Repeat uses the scaled monitor’s CSS viewport.");
 Expect(BrowserViewport.CssSize(scaled, 2, WallpaperLayout.Span) == scaled, "Span retains one common physical-pixel canvas.");
@@ -64,6 +72,15 @@ Expect(!BrowserViewport.UsesDisplayScale(WallpaperLayout.Span), "Span keeps the 
 var preferencesFolder = Directory.CreateTempSubdirectory("webby-test-");
 try
 {
+    var wallpaperFile = Path.Combine(preferencesFolder.FullName, "wallpaper.json");
+    var wallpaperDefaults = new WallpaperSettings("", WallpaperLayout.Normal, [], false);
+    File.WriteAllText(wallpaperFile, """{"Address":"https://example.org/","Layout":1,"Displays":["left"],"Enabled":true}""");
+    var oldWallpaper = Preferences.Read(wallpaperFile, wallpaperDefaults);
+    Expect(oldWallpaper is { Enabled: true, PauseOnBattery: false } && oldWallpaper.Displays.SequenceEqual(["left"]),
+        "An upgrade keeps wallpaper and display selection with battery pause off.");
+    File.WriteAllText(wallpaperFile, """{"Address":"https://example.org/","Layout":1,"Displays":["left"],"Enabled":true,"PauseOnBattery":true}""");
+    Expect(Preferences.Read(wallpaperFile, wallpaperDefaults).PauseOnBattery, "Saved battery pause survives reload.");
+
     var file = Path.Combine(preferencesFolder.FullName, "screensaver.json");
     var defaults = new SaverSettings("");
     Expect(Preferences.Read(file, defaults) == defaults, "A clean install starts with no site and Span off.");
