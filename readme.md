@@ -2,41 +2,56 @@
 
 Show a live website as your wallpaper, your native screen saver, or both.
 
-**Windows 11** · [Setup, builds, and verification](Windows/README.md)
+**Windows 10 (1809) and Windows 11** · [Setup, builds, and verification](Windows/README.md)
 
 **Contributors** · [Maintainer guide](docs/maintainer-guide.md) · [Agent instructions](AGENTS.md)
 
-**macOS 15.2 and later**
+**macOS 15.2 and later** for the app (an earlier minimum is being tested) · **macOS 12 and later** for the screen saver
+
+Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by side so you can switch between them with one click, and the menu bar **W** has **Wallpaper Settings…** and **Screen Saver Settings…** to open either one directly. The two keep separate websites and display choices.
 
 ## Wallpaper
 
-Open **Webby.app**. Its purple **W** stays in the Dock while Webby runs. Click it to reopen wallpaper settings. Use the **W** in the menu bar to add websites, switch between saved sites, or open **Settings…**.
+Open **Webby.app**. Its purple **W** stays in the Dock while Webby runs. Click it to reopen settings. Use the **W** in the menu bar to add websites, switch between saved sites, or open settings.
 
-In **Settings → General**, check the displays you want and choose a layout. Choose **Websites by display…** to pick a different saved website for each monitor. Choose **Repeat** to have a page on each checked display. A display set to **Use active website** follows the site selected in the menu. Span uses that one active site for the whole canvas. **Identify Displays** shows each display’s number on its screen for three seconds.
+In **Settings → Wallpaper**:
+
+1. Choose the **Main website** from your saved websites, or add one.
+2. Pick a **Layout** and check the displays to use.
+3. In **Each display** (and the image layouts), pick a website beside any display to give it its own site. Displays left on **Main website** follow the main website.
 
 | Layout | What you see |
 | --- | --- |
-| Normal | The website on the first selected display. |
-| Repeat | A copy of the page that fits each selected display. |
-| Span | One live browser page across the selected displays. |
-| Fill | A standalone image fills each selected display and crops as needed. |
-| Tile | A standalone image repeats at its original size on each selected display. |
+| One display | The main website on the first checked display. |
+| Each display | A page on every checked display, each with the main website or its own. |
+| Span across displays | One website stretched across all checked displays as if they were one big screen. |
+| Image: fill each display | A direct image URL fills each checked display and crops as needed. |
+| Image: tile on each display | A direct image URL repeats at its original size on each checked display. |
 
-Fill and Tile apply their fitting rules to direct image URLs. A regular web page still sizes itself to the display in those modes.
+**Identify Displays** shows each display’s number on its screen for three seconds.
 
-Span follows the arrangement in macOS Displays settings. Its viewport is the bounding rectangle of the selected displays in macOS logical points. The spaces between staggered or unselected displays are masked out. For URL templates, `[[screenWidth]]` and `[[screenHeight]]` use that same viewport in Span and the individual display in Repeat. For example, three 1920 × 1080 displays side by side at 1× have a 5760 × 1080 viewport when the wallpaper extends beneath the menu bar.
+Span follows the arrangement in macOS Displays settings. Its viewport is the bounding rectangle of the checked displays in macOS points, and spaces between staggered displays are masked out. For URL templates, `[[screenWidth]]` and `[[screenHeight]]` use that whole viewport in Span and the individual display otherwise. Three 1920 × 1080 displays side by side at 1× give a 5760 × 1080 viewport when the wallpaper extends beneath the menu bar.
 
-Webby remembers the selected displays when they disconnect. If none are available, the primary display is used until a selected display reconnects.
+When the displays use the same scale and **Displays have separate Spaces** is off, Span is one browser page. Otherwise (the macOS default, or a Retina display beside a 1× display) each display gets its own copy of the page showing its slice of the canvas, so every display renders sharply. Those copies run independently, so animations can drift slightly between displays.
+
+Webby remembers the checked displays when they disconnect. If none are available, the primary display is used until a checked display reconnects.
 
 ## Screen saver
 
-1. Open **Webby.saver** to install it for your account.
-2. Open **System Settings → Screen Saver** or **Wallpaper → Screen Saver**, depending on your macOS version, and select **Webby**.
-3. Open **Options** and enter a default website address. Set optional addresses beside the monitor names to use different websites on different monitors. Check **Span across displays** to use the default website across one combined viewport. Set your normal macOS screen saver idle timer to control when it starts.
+1. In **Settings → Screen Saver**, click **Install Screen Saver…** (or open **Webby.saver**) to add it for your account.
+2. Click **Open Screen Saver Settings…** and select **Webby**. macOS can use a different saver on each display and Space, so select Webby on each display if needed.
+3. Back in Webby, enter the screen saver’s website. Turn on **Span one website across all displays**, or leave it off and enter a different website beside any display. Click **Save**.
 
-The screen saver has its own website address and loads a fresh browser session. It is read-only and designed for pages that open without a login. macOS can store a different saver for each display and Space. If some displays show a different saver, move the Wallpaper settings window to each affected display and select Webby there.
+The screen saver picks up these settings each time it starts while Webby is running. Its **Options** button in System Settings edits the same settings, and the newest change wins. macOS controls when the screen saver starts and when it asks for your password.
 
-If the macOS Options panel fails to save an address, a local build can provide a fallback with the Xcode build setting `WEBBY_DEFAULT_SAVER_URL`. A website saved in Options takes precedence. Standard builds leave this setting empty. Keep URLs for private dashboards in the local build configuration.
+The screen saver loads a fresh, muted browser session each time and is read-only, so choose pages that open without signing in. It stops its pages as soon as macOS dismisses it.
+
+If neither Webby nor Options can save an address, a local build can provide a fallback with the Xcode build setting `WEBBY_DEFAULT_SAVER_URL`. Saved settings take precedence. Standard builds leave this setting empty. Keep URLs for private dashboards in the local build configuration.
+
+## General
+
+- **Launch at login** starts Webby when you log in.
+- **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off and the screen saver start. **Keep the computer and display awake** keeps the display on, which also stops macOS from starting the screen saver.
 
 ## Build and check locally
 

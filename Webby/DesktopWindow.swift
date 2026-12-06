@@ -57,20 +57,50 @@ final class DesktopWindow: NSWindow {
 		frameRect
 	}
 
+	/// The web page's frame in window coordinates when this window shows one slice of a larger Span canvas.
+	private var canvas: CGRect?
+
 	func setWebView(_ webView: NSView) {
 		wallpaperView.subviews = [webView]
-		webView.frame = wallpaperView.bounds
-		webView.autoresizingMask = [.width, .height]
+		layOutWebView()
 	}
 
-	func apply(_ geometry: WallpaperGeometry) {
+	private func layOutWebView() {
+		guard let webView = wallpaperView.subviews.first else {
+			return
+		}
+
+		if let canvas {
+			webView.autoresizingMask = []
+			webView.frame = canvas
+		} else {
+			webView.autoresizingMask = [.width, .height]
+			webView.frame = wallpaperView.bounds
+		}
+	}
+
+	/**
+	Place the window.
+
+	- Parameter windowFrame: Show only this part of the geometry, such as one display of a Span. The web page keeps the size of the whole geometry and is offset so each display shows its own slice.
+	*/
+	func apply(_ geometry: WallpaperGeometry, showing windowFrame: CGRect? = nil) {
 		guard !geometry.bounds.isNull else {
 			orderOut(nil)
 			return
 		}
 
-		if frame != geometry.bounds {
-			setFrame(geometry.bounds, display: true)
+		let target = windowFrame ?? geometry.bounds
+		if frame != target {
+			setFrame(target, display: true)
+		}
+
+		canvas = windowFrame.map { geometry.canvas(in: $0) }
+		layOutWebView()
+
+		guard windowFrame == nil else {
+			wallpaperView.layer?.mask = nil
+			return
 		}
 
 		guard geometry.localFrames.count > 1 else {

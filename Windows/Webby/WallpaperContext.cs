@@ -28,22 +28,11 @@ sealed class WallpaperContext : ApplicationContext
             settings.WindowState = FormWindowState.Minimized;
         };
 
-        trayMenu.Items.Add("Settings…", null, (_, _) => ShowSettings());
-        trayMenu.Items.Add("Reload wallpaper", null, (_, _) => Render());
-        trayMenu.Items.Add("Get Microsoft WebView2…", null, (_, _) =>
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/#download-section")
-                    { UseShellExecute = true });
-            }
-            catch (Win32Exception)
-            {
-                ShowSettings();
-                settings.SetStatus("Search for Microsoft Edge WebView2 Runtime in your browser to install it.");
-            }
-        });
-        trayMenu.Items.Add("Exit", null, (_, _) => ExitThread());
+        trayMenu.Items.Add("Wallpaper Settings…", null, (_, _) => ShowSettings(SettingsTab.Wallpaper));
+        trayMenu.Items.Add("Screen Saver Settings…", null, (_, _) => ShowSettings(SettingsTab.ScreenSaver));
+        trayMenu.Items.Add("Reload Wallpaper", null, (_, _) => Render());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Quit Webby", null, (_, _) => ExitThread());
         tray = new NotifyIcon
         {
             Text = "Webby",
@@ -57,16 +46,22 @@ sealed class WallpaperContext : ApplicationContext
         _ = settings.Handle;
         SystemEvents.PowerModeChanged += PowerModeChanged;
         SystemEvents.SessionSwitch += SessionSwitch;
-        if (showSettings) ShowSettings();
+        ApplyKeepAwake();
+        if (showSettings)
+        {
+            ShowSettings();
+            if (!BrowserRuntime.IsAvailable) OfferBrowserRuntime();
+        }
         Render();
         timer.Tick += (_, _) => CheckDesktop();
         timer.Start();
     }
 
-    private void ShowSettings()
+    private void ShowSettings(SettingsTab? tab = null)
     {
         if (!settings.Visible) settings.Populate(desired, connected);
-        settings.RefreshLaunchAtLogin();
+        settings.RefreshGeneral();
+        if (tab is SettingsTab chosen) settings.ShowTab(chosen);
         settings.Show();
         if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
         settings.Activate();
@@ -74,8 +69,20 @@ sealed class WallpaperContext : ApplicationContext
 
     private void Apply(WallpaperSettings state)
     {
+        bool wallpaperChanged = desired with { KeepAwake = state.KeepAwake } != state;
         desired = state;
-        Render();
+        ApplyKeepAwake();
+        if (wallpaperChanged) Render();
+    }
+
+    private void ApplyKeepAwake() => Native.SetThreadExecutionState(KeepAwakeState.ExecutionState(desired.KeepAwake));
+
+    private void OfferBrowserRuntime()
+    {
+        var answer = MessageBox.Show(settings,
+            "Webby needs the Microsoft Edge WebView2 Runtime to show websites. It is free from Microsoft and already included in most copies of Windows 11.\n\nOpen the download page now?",
+            "Webby", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+        if (answer == DialogResult.Yes) BrowserRuntime.OpenDownload();
     }
 
     private void CheckDesktop(bool forceReload = false)
@@ -186,6 +193,7 @@ sealed class WallpaperContext : ApplicationContext
     {
         exiting = true;
         timer.Stop();
+        Native.SetThreadExecutionState(KeepAwakeState.Continuous);
         ClearWallpaper();
         tray.Visible = false;
         base.ExitThreadCore();

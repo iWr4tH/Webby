@@ -8,6 +8,12 @@
 static NSString *const WebsiteKey = @"websiteURL";
 static NSString *const SpanKey = @"spanDisplays";
 static NSString *const DisplayWebsitesKey = @"displayWebsites";
+static NSString *const RevisionKey = @"settingsRevision";
+
+// Webby.app and the saver run in separate sandboxes, so they exchange screen saver settings as a JSON string in a
+// distributed notification. The newest revision wins on both sides. Keep these names in step with ScreenSaverSync.swift.
+static NSString *const SettingsNotification = @"ca.iwr4th.Webby.ScreenSaver.settings";
+static NSString *const RequestNotification = @"ca.iwr4th.Webby.ScreenSaver.request";
 
 static NSString *ScreenUUID(NSScreen *screen) {
 	NSNumber *number = screen.deviceDescription[@"NSScreenNumber"];
@@ -45,6 +51,7 @@ static os_log_t SaverLog(void) {
 @property(nonatomic, copy) NSDictionary<NSString *, NSTextField *> *displayFields;
 @property(nonatomic) BOOL spanEnabled;
 @property(nonatomic, copy) NSSet<NSString *> *selectedDisplayIDs;
+@property(nonatomic) double loadedRevision;
 @end
 
 @implementation WebbyScreenSaverView
@@ -70,7 +77,114 @@ static os_log_t SaverLog(void) {
 		[self.messageLabel.widthAnchor constraintLessThanOrEqualToAnchor:self.widthAnchor multiplier:0.8]
 	]];
 	[self showMessage:@"Webby Screen Saver"];
+
+	NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
+	[center addObserver:self selector:@selector(receiveSettings:) name:SettingsNotification object:nil
+		suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
+	if (!isPreview) {
+		// On macOS 14 and later the legacy screen saver host may keep a saver alive without calling stopAnimation
+		// after it is dismissed, so stop the page as soon as macOS says the screen saver is ending.
+		[center addObserver:self selector:@selector(screenSaverWillStop:) name:@"com.apple.screensaver.willstop" object:nil];
+		[center addObserver:self selector:@selector(screenSaverDidStart:) name:@"com.apple.screensaver.didstart" object:nil];
+	}
+	[self requestSettings];
 	return self;
+}
+
+- (void)dealloc {
+	[NSDistributedNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)screenSaverWillStop:(NSNotification *)notification {
+	os_log(SaverLog(), "Screen saver will stop");
+	[self removeWebsite];
+}
+
+- (void)screenSaverDidStart:(NSNotification *)notification {
+	if (self.window && !self.webView) {
+		[self loadWebsite];
+	}
+}
+
+- (NSDictionary *)settingsDictionary {
+	ScreenSaverDefaults *preferences = self.preferences;
+	[preferences synchronize];
+	double revision = [preferences doubleForKey:RevisionKey];
+	if (revision <= 0) {
+		return nil;
+	}
+
+	return @{
+		@"revision": @(revision),
+		@"website": [preferences stringForKey:WebsiteKey] ?: @"",
+		@"span": @([preferences boolForKey:SpanKey]),
+		@"displayWebsites": [preferences dictionaryForKey:DisplayWebsitesKey] ?: @{}
+	};
+}
+
+- (NSString *)settingsJSON {
+	NSDictionary *settings = [self settingsDictionary];
+	if (!settings) {
+		return nil;
+	}
+	NSData *data = [NSJSONSerialization dataWithJSONObject:settings options:0 error:nil];
+	return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+}
+
+/// Ask Webby for newer settings, sending ours so Webby can pick up changes made in Options.
+- (void)requestSettings {
+	[NSDistributedNotificationCenter.defaultCenter postNotificationName:RequestNotification object:[self settingsJSON]
+		userInfo:nil deliverImmediately:YES];
+}
+
+- (void)publishSettings {
+	NSString *json = [self settingsJSON];
+	if (json) {
+		[NSDistributedNotificationCenter.defaultCenter postNotificationName:SettingsNotification object:json
+			userInfo:nil deliverImmediately:YES];
+	}
+}
+
+- (void)receiveSettings:(NSNotification *)notification {
+	if (![notification.object isKindOfClass:NSString.class]) {
+		return;
+	}
+
+	NSData *data = [(NSString *)notification.object dataUsingEncoding:NSUTF8StringEncoding];
+	NSDictionary *settings = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+	if (![settings isKindOfClass:NSDictionary.class] || ![settings[@"revision"] isKindOfClass:NSNumber.class]) {
+		return;
+	}
+
+	double revision = [settings[@"revision"] doubleValue];
+	ScreenSaverDefaults *preferences = self.preferences;
+	[preferences synchronize];
+	if (revision > [preferences doubleForKey:RevisionKey]) {
+		NSString *website = [settings[@"website"] isKindOfClass:NSString.class] ? settings[@"website"] : @"";
+		NSURL *websiteURL = WebbySaverURL(website);
+		NSMutableDictionary *assigned = [NSMutableDictionary dictionary];
+		NSDictionary *displayWebsites = settings[@"displayWebsites"];
+		if ([displayWebsites isKindOfClass:NSDictionary.class]) {
+			for (id identifier in displayWebsites) {
+				id address = displayWebsites[identifier];
+				NSURL *url = [identifier isKindOfClass:NSString.class] && [address isKindOfClass:NSString.class] ? WebbySaverURL(address) : nil;
+				if (url) {
+					assigned[identifier] = url.absoluteString;
+				}
+			}
+		}
+		[preferences setObject:websiteURL.absoluteString ?: @"" forKey:WebsiteKey];
+		[preferences setBool:[settings[@"span"] boolValue] forKey:SpanKey];
+		[preferences setObject:assigned forKey:DisplayWebsitesKey];
+		[preferences setDouble:revision forKey:RevisionKey];
+		[preferences synchronize];
+		os_log(SaverLog(), "Received settings from Webby");
+	}
+
+	// Several saver views share one process and one set of preferences, so each view tracks what it loaded.
+	if (revision > self.loadedRevision && self.window && (self.webView || self.isAnimating)) {
+		[self loadWebsite];
+	}
 }
 
 - (ScreenSaverDefaults *)preferences {
@@ -137,7 +251,9 @@ static os_log_t SaverLog(void) {
 
 - (void)startAnimation {
 	[super startAnimation];
-	[self loadWebsite];
+	if (!self.webView) {
+		[self loadWebsite];
+	}
 }
 
 - (void)stopAnimation {
@@ -167,13 +283,14 @@ static os_log_t SaverLog(void) {
 
 - (void)loadWebsite {
 	[self removeWebsite];
+	self.loadedRevision = [self.preferences doubleForKey:RevisionKey];
 	self.spanEnabled = [self configuredSpan];
 	self.selectedDisplayIDs = [self configuredDisplayIDs];
 	NSURL *website = WebbySaverDisplayURL([self configuredWebsite], [self.preferences dictionaryForKey:DisplayWebsitesKey],
 		ScreenUUID(self.window.screen), self.spanEnabled || self.isPreview);
 	if (!website) {
 		os_log(SaverLog(), "No configured website (preview=%{public}d)", self.isPreview);
-		[self showMessage:@"Choose a website in Webby’s Screen Saver Options."];
+		[self showMessage:@"Choose a website in Webby Settings → Screen Saver, or in Options."];
 		return;
 	}
 
@@ -285,7 +402,7 @@ static os_log_t SaverLog(void) {
 		[self.addressField setAccessibilityLabel:@"Website address"];
 		[window.contentView addSubview:self.addressField];
 
-		self.spanCheckbox = [NSButton checkboxWithTitle:@"Span across displays" target:self action:@selector(updateDisplayFields)];
+		self.spanCheckbox = [NSButton checkboxWithTitle:@"Span one website across all displays" target:self action:@selector(updateDisplayFields)];
 		self.spanCheckbox.frame = NSMakeRect(20, height - 97, 460, 20);
 		[window.contentView addSubview:self.spanCheckbox];
 
@@ -395,6 +512,7 @@ static os_log_t SaverLog(void) {
 	[preferences setObject:assigned forKey:DisplayWebsitesKey];
 	[preferences setObject:website.absoluteString ?: @"" forKey:WebsiteKey];
 	[preferences setBool:span forKey:SpanKey];
+	[preferences setDouble:NSDate.date.timeIntervalSince1970 forKey:RevisionKey];
 	if (!preferences || ![preferences synchronize]) {
 		NSAlert *alert = [NSAlert new];
 		alert.messageText = @"Webby couldn’t save the website address.";
@@ -403,6 +521,7 @@ static os_log_t SaverLog(void) {
 		return;
 	}
 	[self closeConfigurationWithResponse:NSModalResponseOK];
+	[self publishSettings];
 
 	if (self.isAnimating || self.isPreview) {
 		[self loadWebsite];

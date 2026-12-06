@@ -12,22 +12,26 @@ enum WallpaperLayout: String, CaseIterable, Defaults.Serializable, Identifiable 
 
 	var title: String {
 		switch self {
-		case .normal: "Normal"
-		case .repeated: "Repeat"
-		case .span: "Span"
-		case .fill: "Fill"
-		case .tile: "Tile"
+		case .normal: "One display"
+		case .repeated: "Each display"
+		case .span: "Span across displays"
+		case .fill: "Image: fill each display"
+		case .tile: "Image: tile on each display"
 		}
 	}
 
 	var description: String {
 		switch self {
-		case .normal: "Show the website on the first selected display."
-		case .repeated: "Show a page on each selected display. Use Websites by display to pick separate sites."
-		case .span: "Show the active website across the selected displays. Separate websites are kept for other layouts."
-		case .fill: "Fill each display with a standalone image, cropping as needed."
-		case .tile: "Repeat a standalone image at its original size on each display."
+		case .normal: "Shows the main website on the first checked display only."
+		case .repeated: "Shows a page on every checked display. Pick a website beside a display to give it its own; the others show the main website."
+		case .span: "Stretches the main website across all checked displays as if they were one big screen. Websites by display are kept for later."
+		case .fill: "For a direct image address: fills each checked display, cropping as needed."
+		case .tile: "For a direct image address: repeats the image at its original size on each checked display."
 		}
+	}
+
+	var allowsWebsitePerDisplay: Bool {
+		self == .repeated || self == .fill || self == .tile
 	}
 
 	static var initialDisplayIDs: [UUID] {

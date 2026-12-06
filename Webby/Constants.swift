@@ -33,7 +33,40 @@ extension Defaults.Keys {
 	static let muteAudio = Key<Bool>("muteAudio", default: true)
 	static let allowPointerLock = Key<Bool>("allowPointerLock", default: false)
 
+	static let keepAwake = Key<KeepAwake>("keepAwake", default: .off)
+	static let settingsTab = Key<SettingsTab>("settingsTab", default: .wallpaper)
+
+	// Screen saver settings, kept here so they can be edited in Webby and sent to the screen saver. See `ScreenSaverSync`.
+	static let saverWebsite = Key<String>("saverWebsite", default: "")
+	static let saverSpan = Key<Bool>("saverSpan", default: false)
+	static let saverDisplayWebsites = Key<[String: String]>("saverDisplayWebsites", default: [:])
+	static let saverSettingsRevision = Key<Double>("saverSettingsRevision", default: 0)
+
 	static let extendWebbyBelowMenuBar = Key<Bool>("extendPlashBelowMenuBar", default: false)
+}
+
+/// How Webby holds off sleep while it runs. The Windows edition uses the same three choices.
+enum KeepAwake: String, CaseIterable, Identifiable, Defaults.Serializable {
+	case off
+	case system
+	case systemAndDisplay
+
+	var id: Self { self }
+
+	var title: String {
+		switch self {
+		case .off: "Off"
+		case .system: "Keep the computer awake"
+		case .systemAndDisplay: "Keep the computer and display awake"
+		}
+	}
+}
+
+enum SettingsTab: String, Defaults.Serializable {
+	case wallpaper
+	case screenSaver
+	case general
+	case shortcuts
 }
 
 extension KeyboardShortcuts.Name {

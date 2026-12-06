@@ -3,19 +3,95 @@ import LaunchAtLogin
 import KeyboardShortcuts
 
 struct SettingsScreen: View {
+	@Default(.settingsTab) private var selection
+
 	var body: some View {
-		TabView {
+		TabView(selection: $selection) {
+			WallpaperSettings()
+				.tabItem { Label("Wallpaper", systemImage: "photo.on.rectangle") }
+				.tag(SettingsTab.wallpaper)
+			ScreenSaverSettings()
+				.tabItem { Label("Screen Saver", systemImage: "sparkles.tv") }
+				.tag(SettingsTab.screenSaver)
 			GeneralSettings()
-				.settingsTabItem(.general)
+				.tabItem { Label("General", systemImage: "gearshape") }
+				.tag(SettingsTab.general)
 			ShortcutsSettings()
-				.settingsTabItem(.shortcuts)
-			AdvancedSettings()
-				.settingsTabItem(.advanced)
+				.tabItem { Label("Shortcuts", systemImage: "command") }
+				.tag(SettingsTab.shortcuts)
 		}
 		.formStyle(.grouped)
-		.frame(width: 400)
+		.frame(width: 500)
 		.fixedSize()
 		.windowLevel(.floating + 1) // To ensure it's always above the Webby browser window.
+	}
+}
+
+extension SSApp {
+	/// Open settings on a specific tab, such as from the menu bar or the Dock.
+	@MainActor
+	static func showSettings(_ tab: SettingsTab) {
+		Defaults[.settingsTab] = tab
+		showSettingsWindow()
+	}
+}
+
+private struct WallpaperSettings: View {
+	var body: some View {
+		Form {
+			Section {
+				WallpaperWebsiteSetting()
+			} header: {
+				Text("Website")
+			}
+			Section {
+				WallpaperDisplaySettings()
+			} header: {
+				Text("Displays and layout")
+			}
+			Section {
+				ReloadIntervalSetting()
+				OpacitySetting()
+				ShowOnAllSpacesSetting()
+				Defaults.Toggle("Extend behind the menu bar", key: .extendWebbyBelowMenuBar)
+				Defaults.Toggle("Deactivate while on battery", key: .deactivateOnBattery)
+			} header: {
+				Text("Behavior")
+			}
+		}
+	}
+}
+
+private struct WallpaperWebsiteSetting: View {
+	@Default(.websites) private var websites
+
+	var body: some View {
+		if websites.isEmpty {
+			Text("Add a website to show it as your wallpaper.")
+				.foregroundStyle(.secondary)
+		} else {
+			Picker("Main website", selection: Binding {
+				WebsitesController.shared.current?.id
+			} set: { id in
+				if let website = websites.first(where: { $0.id == id }) {
+					WebsitesController.shared.current = website
+				}
+			}) {
+				ForEach(websites) { website in
+					Text(website.menuTitle).tag(Optional(website.id))
+				}
+			}
+			.help("Shown on every selected display that doesn’t have its own website, and across all displays in Span.")
+		}
+		HStack {
+			Button("Add Website…") {
+				Constants.openWebsitesWindow()
+				NotificationCenter.default.post(name: .showAddWebsiteDialog, object: nil)
+			}
+			Button("Manage Websites…") {
+				Constants.openWebsitesWindow()
+			}
+		}
 	}
 }
 
@@ -24,20 +100,51 @@ private struct GeneralSettings: View {
 		Form {
 			Section {
 				LaunchAtLogin.Toggle()
+				KeepAwakeSetting()
 			}
 			Section {
-				ReloadIntervalSetting()
-				OpacitySetting()
+				HideMenuBarIconSetting()
+				Defaults.Toggle("Mute audio", key: .muteAudio)
+					.help("Mutes sound from wallpaper websites. The screen saver is always muted.")
 			}
 			Section {
-				WallpaperDisplaySettings()
+				BringBrowsingModeToFrontSetting()
+				OpenExternalLinksInBrowserSetting()
+				Defaults.Toggle("Allow pointer lock", key: .allowPointerLock)
+					.help("Allows websites to capture the mouse cursor, for example, for games. This only applies while browsing mode is active.")
 			} header: {
-				Text("Wallpaper displays")
+				Text("Browsing mode")
 			}
-			Section {
-				ShowOnAllSpacesSetting()
-				Defaults.Toggle("Extend behind the menu bar", key: .extendWebbyBelowMenuBar)
+			Section {} footer: {
+				ClearWebsiteDataSetting()
+					.controlSize(.small)
 			}
+		}
+	}
+}
+
+private struct KeepAwakeSetting: View {
+	@Default(.keepAwake) private var keepAwake
+
+	var body: some View {
+		Picker("Keep awake", selection: $keepAwake) {
+			ForEach(KeepAwake.allCases) {
+				Text($0.title).tag($0)
+			}
+		}
+		Text(description)
+			.font(.callout)
+			.foregroundStyle(.secondary)
+	}
+
+	private var description: String {
+		switch keepAwake {
+		case .off:
+			"Your Mac sleeps on its normal schedule."
+		case .system:
+			"While Webby is running, your Mac won’t go to sleep on its own. The display can still turn off and the screen saver can still start."
+		case .systemAndDisplay:
+			"While Webby is running, your Mac and its display stay on. macOS won’t start the screen saver while the display is kept on."
 		}
 	}
 }
@@ -51,27 +158,6 @@ private struct ShortcutsSettings: View {
 			KeyboardShortcuts.Recorder("Next website", name: .nextWebsite)
 			KeyboardShortcuts.Recorder("Previous website", name: .previousWebsite)
 			KeyboardShortcuts.Recorder("Random website", name: .randomWebsite)
-		}
-	}
-}
-
-private struct AdvancedSettings: View {
-	var body: some View {
-		Form {
-			Section {
-				BringBrowsingModeToFrontSetting()
-				Defaults.Toggle("Deactivate while on battery", key: .deactivateOnBattery)
-				OpenExternalLinksInBrowserSetting()
-				Defaults.Toggle("Allow pointer lock", key: .allowPointerLock)
-					.help("Allows websites to capture the mouse cursor, for example, for games. This only applies while browsing mode is active.")
-				HideMenuBarIconSetting()
-				Defaults.Toggle("Mute audio", key: .muteAudio)
-			}
-			Section {} // Padding
-			Section {} footer: {
-				ClearWebsiteDataSetting()
-					.controlSize(.small)
-			}
 		}
 	}
 }
@@ -195,68 +281,73 @@ private struct WallpaperDisplaySettings: View {
 	@ObservedObject private var displayWrapper = Display.observable
 	@Default(.wallpaperDisplayIDs) private var savedDisplayIDs
 	@Default(.wallpaperLayout) private var layout
-	@State private var showsDisplayWebsites = false
+	@Default(.wallpaperWebsiteIDs) private var assignments
+	@Default(.websites) private var websites
 
 	var body: some View {
 		let displays = displayWrapper.wrappedValue.all
 		let selected = savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs
 		let selectedCount = displays.filter { selected.contains($0.id) }.count
 
-		LabeledContent("Displays") {
-			Text("\(selectedCount) of \(displays.count) selected")
-				.foregroundStyle(.secondary)
-		}
-
-		ForEach(displays) { display in
-			Toggle(isOn: Binding {
-				selected.contains(display.id)
-			} set: { enabled in
-				var ids = WallpaperLayout.selectedDisplayIDs
-				if enabled {
-					if !ids.contains(display.id) {
-						ids.append(display.id)
-					}
-				} else {
-					ids.removeAll { $0 == display.id }
-				}
-				savedDisplayIDs = ids
-			}) {
-				Text(displayTitle(display, in: displays))
-			}
-			.toggleStyle(.checkbox)
-			.disabled(selectedCount == 1 && selected.contains(display.id))
-		}
-
 		Picker("Layout", selection: $layout) {
 			ForEach(WallpaperLayout.allCases) {
 				Text($0.title).tag($0)
 			}
 		}
+		Text(layout.description)
+			.font(.callout)
+			.foregroundStyle(.secondary)
+
+		ForEach(displays) { display in
+			HStack {
+				Toggle(isOn: Binding {
+					selected.contains(display.id)
+				} set: { enabled in
+					var ids = WallpaperLayout.selectedDisplayIDs
+					if enabled {
+						if !ids.contains(display.id) {
+							ids.append(display.id)
+						}
+					} else {
+						ids.removeAll { $0 == display.id }
+					}
+					savedDisplayIDs = ids
+				}) {
+					Text(displayTitle(display, in: displays))
+				}
+				.toggleStyle(.checkbox)
+				.disabled(selectedCount == 1 && selected.contains(display.id))
+				if layout.allowsWebsitePerDisplay, !websites.isEmpty {
+					Spacer()
+					Picker("Website for \(displayTitle(display, in: displays))", selection: Binding {
+						websites.contains { $0.id == assignments[display.id.uuidString] } ? assignments[display.id.uuidString] : nil
+					} set: { assignments[display.id.uuidString] = $0 }) {
+						Text("Main website").tag(nil as UUID?)
+						Divider()
+						ForEach(websites) { website in
+							Text(website.menuTitle).tag(Optional(website.id))
+						}
+					}
+					.labelsHidden()
+					.frame(maxWidth: 210)
+					.disabled(!selected.contains(display.id))
+				}
+			}
+		}
+
 		if selectedCount == 0 && !displays.isEmpty {
 			Text("Webby is using the primary display until a selected display reconnects.")
 				.font(.callout)
 				.foregroundStyle(.secondary)
 		}
 
-		Text(layout.description)
-			.font(.callout)
-			.foregroundStyle(.secondary)
-
 		IdentifyDisplaysButton(displays: displays)
-
-		Button("Websites by display…") {
-			showsDisplayWebsites = true
-		}
-		.disabled(layout == .span || displays.isEmpty)
-		.sheet(isPresented: $showsDisplayWebsites) {
-			WallpaperWebsiteSettings(displays: displays)
-		}
 	}
 }
 
 private func displayTitle(_ display: Display, in displays: [Display]) -> String {
 	let number = (displays.firstIndex { $0.id == display.id } ?? 0) + 1
-	return "\(display.localizedName) · \(number)"
+	return "\(number). \(display.localizedName)"
 }
 
 private struct IdentifyDisplaysButton: View {
@@ -271,36 +362,181 @@ private struct IdentifyDisplaysButton: View {
 	}
 }
 
-private struct WallpaperWebsiteSettings: View {
-	let displays: [Display]
-	@Default(.wallpaperWebsiteIDs) private var assignments
-	@Default(.websites) private var websites
-	@Environment(\.dismiss) private var dismiss
+private struct ScreenSaverSettings: View {
+	@ObservedObject private var displayWrapper = Display.observable
+	@ObservedObject private var sync = ScreenSaverSync.shared
+	@Default(.saverSettingsRevision) private var revision
+	@State private var website = ""
+	@State private var span = false
+	@State private var displayWebsites = [String: String]()
+	@State private var loadedRevision = -1.0
+	@State private var message: String?
 
 	var body: some View {
+		let displays = displayWrapper.wrappedValue.all
+
 		Form {
-			Text("Wallpaper websites by display")
-				.font(.headline)
-			ForEach(displays) { display in
-				let displayKey = display.id.uuidString
-				Picker(displayTitle(display, in: displays), selection: Binding {
-					websites.contains { $0.id == assignments[displayKey] } ? assignments[displayKey] : nil
-				} set: { assignments[displayKey] = $0 }) {
-					Text("Use active website").tag(nil as UUID?)
-					ForEach(websites) { website in
-						Text(website.menuTitle).tag(Optional(website.id))
+			Section {
+				TextField("Website", text: $website, prompt: Text("https://example.org"))
+					.onSubmit(save)
+				Text("The screen saver uses its own website and a fresh, muted browser session each time. Choose a page that opens without signing in.")
+					.font(.callout)
+					.foregroundStyle(.secondary)
+			} header: {
+				Text("Website")
+			}
+			Section {
+				Toggle("Span one website across all displays", isOn: $span)
+				Text(span
+					? "One page stretches across every display. Websites by display are kept for when Span is off."
+					: "Each display shows its own page. Enter a website beside a display to give it a different one.")
+					.font(.callout)
+					.foregroundStyle(.secondary)
+				if !span {
+					ForEach(displays) { display in
+						TextField(displayTitle(display, in: displays), text: Binding {
+							displayWebsites[display.id.uuidString] ?? ""
+						} set: {
+							displayWebsites[display.id.uuidString] = $0
+						}, prompt: Text("Same as the main website"))
+						.onSubmit(save)
 					}
 				}
+				IdentifyDisplaysButton(displays: displays)
+			} header: {
+				Text("Displays")
 			}
-			Text("Each display can use a saved website or follow the active website in the Webby menu. Add websites from that menu.")
-				.font(.callout)
-				.foregroundStyle(.secondary)
-			IdentifyDisplaysButton(displays: displays)
-			Button("Done") { dismiss() }
-				.keyboardShortcut(.defaultAction)
+			Section {
+				HStack {
+					if let message {
+						Text(message)
+							.font(.callout)
+							.foregroundStyle(.secondary)
+					}
+					Spacer()
+					Button("Save", action: save)
+						.keyboardShortcut(.defaultAction)
+				}
+			}
+			Section {
+				HStack {
+					Button("Install Screen Saver…") {
+						ScreenSaverInstaller.install()
+					}
+					.disabled(!ScreenSaverInstaller.isBundled)
+					.help("Adds Webby to the screen savers in System Settings.")
+					Button("Open Screen Saver Settings…") {
+						ScreenSaverInstaller.openSystemSettings()
+					}
+				}
+				Text("Choose Webby in System Settings, then set when it starts with the screen saver timer there. If a display shows a different screen saver, choose Webby for that display too.")
+					.font(.callout)
+					.foregroundStyle(.secondary)
+				Text(connectionDescription)
+					.font(.callout)
+					.foregroundStyle(.secondary)
+			} header: {
+				Text("macOS screen saver")
+			}
 		}
-		.formStyle(.grouped)
-		.frame(width: 460, height: 320)
+		.onAppear(perform: load)
+		.onChange(of: revision) { _ in load() }
+	}
+
+	private var connectionDescription: String {
+		if let lastContact = sync.lastContact {
+			return "The screen saver last picked up its settings from Webby \(lastContact.formatted(.relative(presentation: .named)))."
+		}
+
+		return "Keep Webby running so the screen saver can pick up these settings when it starts. Its Options button in System Settings edits the same settings."
+	}
+
+	private func load() {
+		guard revision != loadedRevision else {
+			return
+		}
+
+		let settings = ScreenSaverSync.shared.current
+		website = settings.website
+		span = settings.span
+		displayWebsites = settings.displayWebsites
+		loadedRevision = revision
+	}
+
+	private func save() {
+		let address = website.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard address.isEmpty || ScreenSaverInstaller.isValidAddress(address) else {
+			message = "Enter a complete website address that starts with http:// or https://."
+			return
+		}
+
+		var assigned = [String: String]()
+		for (id, value) in displayWebsites {
+			let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !value.isEmpty else {
+				continue
+			}
+
+			guard ScreenSaverInstaller.isValidAddress(value) else {
+				message = "Enter a complete website address for each display, or leave it blank."
+				return
+			}
+
+			assigned[id] = value
+		}
+
+		ScreenSaverSync.shared.save(website: address, span: span, displayWebsites: assigned)
+		loadedRevision = Defaults[.saverSettingsRevision]
+		website = address
+		displayWebsites = assigned
+		message = "Saved."
+	}
+}
+
+enum ScreenSaverInstaller {
+	static var bundledSaver: URL? {
+		Bundle.main.url(forResource: "Webby", withExtension: "saver")
+	}
+
+	static var isBundled: Bool { bundledSaver != nil }
+
+	/// Opens the bundled Webby.saver, which asks macOS to install it for the current user.
+	@MainActor
+	static func install() {
+		guard let bundledSaver else {
+			return
+		}
+
+		NSWorkspace.shared.open(bundledSaver)
+	}
+
+	@MainActor
+	static func openSystemSettings() {
+		let addresses = [
+			"x-apple.systempreferences:com.apple.ScreenSaver-Settings.extension",
+			"x-apple.systempreferences:com.apple.preference.desktopscreeneffect"
+		]
+		for address in addresses {
+			if let url = URL(string: address), NSWorkspace.shared.open(url) {
+				return
+			}
+		}
+	}
+
+	/// The same rule as the screen saver's own check: a complete http or https address without a username or password.
+	static func isValidAddress(_ value: String) -> Bool {
+		guard
+			let components = URLComponents(string: value),
+			let scheme = components.scheme?.lowercased(),
+			["http", "https"].contains(scheme),
+			components.host?.isEmpty == false,
+			components.user == nil,
+			components.password == nil
+		else {
+			return false
+		}
+
+		return true
 	}
 }
 
