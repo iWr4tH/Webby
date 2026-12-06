@@ -2,13 +2,17 @@ using System.Globalization;
 
 namespace Webby;
 
-enum RunMode { Settings, RunSaver, ConfigureSaver, PreviewSaver, Invalid }
+enum RunMode { Settings, Background, RunSaver, ConfigureSaver, PreviewSaver, Invalid }
 
 record Launch(RunMode Mode, nint Parent = 0)
 {
+    internal const string BackgroundArgument = "--background";
+
     internal static Launch Parse(string[] args, bool saverFile)
     {
         if (args.Length == 0) return new(saverFile ? RunMode.ConfigureSaver : RunMode.Settings);
+        if (!saverFile && args.Length == 1 && string.Equals(args[0], BackgroundArgument, StringComparison.OrdinalIgnoreCase))
+            return new(RunMode.Background);
         if (args.Length > 2) return new(RunMode.Invalid);
 
         string[] flag = args[0].Split(':', 2);

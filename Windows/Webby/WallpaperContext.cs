@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.ComponentModel;
+using Microsoft.Win32;
 
 namespace Webby;
 
@@ -14,8 +15,10 @@ sealed class WallpaperContext : ApplicationContext
     private WallpaperSettings desired = Preferences.Wallpaper();
     private DesktopTarget? target;
     private bool exiting;
+    private bool sessionLocked;
+    private WallpaperActivity lastActivity;
 
-    internal WallpaperContext()
+    internal WallpaperContext(bool showSettings)
     {
         settings = new SettingsForm(Apply);
         settings.FormClosing += (_, args) =>
@@ -50,7 +53,11 @@ sealed class WallpaperContext : ApplicationContext
         };
         tray.DoubleClick += (_, _) => ShowSettings();
 
-        ShowSettings();
+        // Create a handle even when starting from login so system events can reach the UI thread.
+        _ = settings.Handle;
+        SystemEvents.PowerModeChanged += PowerModeChanged;
+        SystemEvents.SessionSwitch += SessionSwitch;
+        if (showSettings) ShowSettings();
         Render();
         timer.Tick += (_, _) => CheckDesktop();
         timer.Start();
@@ -59,6 +66,7 @@ sealed class WallpaperContext : ApplicationContext
     private void ShowSettings()
     {
         if (!settings.Visible) settings.Populate(desired, connected);
+        settings.RefreshLaunchAtLogin();
         settings.Show();
         if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
         settings.Activate();
@@ -70,7 +78,7 @@ sealed class WallpaperContext : ApplicationContext
         Render();
     }
 
-    private void CheckDesktop()
+    private void CheckDesktop(bool forceReload = false)
     {
         Display[] screens = Displays.Connected();
         bool changed = !screens.SequenceEqual(connected);
@@ -80,17 +88,52 @@ sealed class WallpaperContext : ApplicationContext
             settings.UpdateDisplays(connected);
         }
 
-        if (desired.Enabled && (changed || target?.IsAlive != true
+        WallpaperActivity activity = GetActivity();
+        if (activity != lastActivity || activity == WallpaperActivity.Ready && (forceReload || changed || target?.IsAlive != true
                 || pages.Any(page => !page.IsHandleCreated || !Native.IsWindow(page.Handle))))
             Render();
+    }
+
+    private WallpaperActivity GetActivity() => WallpaperPlan.Activity(desired.Enabled, sessionLocked,
+        desired.PauseOnBattery, SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline);
+
+    private void PowerModeChanged(object sender, PowerModeChangedEventArgs args) => PostToUi(() =>
+    {
+        if (args.Mode is PowerModes.Resume or PowerModes.StatusChange) CheckDesktop(forceReload: args.Mode == PowerModes.Resume);
+    });
+
+    private void SessionSwitch(object sender, SessionSwitchEventArgs args) => PostToUi(() =>
+    {
+        if (args.Reason is not (SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)) return;
+        sessionLocked = args.Reason == SessionSwitchReason.SessionLock;
+        Render();
+    });
+
+    private void PostToUi(Action action)
+    {
+        if (!settings.IsHandleCreated || settings.IsDisposed) return;
+        try
+        {
+            settings.BeginInvoke(() => { if (!exiting) action(); });
+        }
+        catch (InvalidOperationException) when (!settings.IsHandleCreated || settings.IsDisposed)
+        {
+            // The settings window was disposed while a Windows notification was arriving.
+        }
     }
 
     private void Render()
     {
         ClearWallpaper();
-        if (!desired.Enabled)
+        lastActivity = GetActivity();
+        if (lastActivity != WallpaperActivity.Ready)
         {
-            settings.SetStatus("Wallpaper is off.");
+            settings.SetStatus(lastActivity switch
+            {
+                WallpaperActivity.Locked => "Wallpaper is paused while the session is locked.",
+                WallpaperActivity.OnBattery => "Wallpaper is paused while on battery.",
+                _ => "Wallpaper is off."
+            });
             return;
         }
 
@@ -152,6 +195,9 @@ sealed class WallpaperContext : ApplicationContext
     {
         if (disposing)
         {
+            exiting = true;
+            SystemEvents.PowerModeChanged -= PowerModeChanged;
+            SystemEvents.SessionSwitch -= SessionSwitch;
             timer.Dispose();
             ClearWallpaper();
             tray.Visible = false;

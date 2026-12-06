@@ -1,3 +1,5 @@
+using System.Security;
+
 namespace Webby;
 
 sealed class SettingsForm : Form
@@ -6,6 +8,8 @@ sealed class SettingsForm : Form
     private readonly CheckedListBox displays = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
     private readonly ComboBox layout = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly CheckBox enabled = new() { Text = "Show wallpaper", AutoSize = true };
+    private readonly CheckBox pauseOnBattery = new() { Text = "Deactivate while on battery", AutoSize = true };
+    private readonly CheckBox launchAtLogin = new() { Text = "Launch at login", AutoSize = true };
     private readonly Label count = new() { AutoSize = true };
     private readonly Label help = new() { AutoSize = true, MaximumSize = new Size(420, 0) };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(420, 0) };
@@ -27,7 +31,7 @@ sealed class SettingsForm : Form
         rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        for (int index = 0; index < 6; index++) rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int index = 0; index < 8; index++) rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         rows.Controls.Add(new Label { Text = "Default wallpaper website", AutoSize = true }, 0, 0);
         rows.Controls.Add(address, 0, 1);
@@ -36,7 +40,9 @@ sealed class SettingsForm : Form
         rows.Controls.Add(layout, 0, 5);
         rows.Controls.Add(help, 0, 6);
         rows.Controls.Add(enabled, 0, 7);
-        rows.Controls.Add(status, 0, 8);
+        rows.Controls.Add(pauseOnBattery, 0, 8);
+        rows.Controls.Add(launchAtLogin, 0, 9);
+        rows.Controls.Add(status, 0, 10);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
         var apply = new Button { Text = "Apply", AutoSize = true };
         var configure = new Button { Text = "Screen saver…", AutoSize = true };
@@ -48,7 +54,7 @@ sealed class SettingsForm : Form
         displayActions.Controls.Add(displayWebsites);
         displayActions.Controls.Add(identify);
         rows.Controls.Add(displayActions, 0, 4);
-        rows.Controls.Add(buttons, 0, 9);
+        rows.Controls.Add(buttons, 0, 11);
         Controls.Add(rows);
         AcceptButton = apply;
 
@@ -76,6 +82,18 @@ sealed class SettingsForm : Form
             using var dialog = new SaverSettingsForm();
             dialog.ShowDialog(this);
         };
+        launchAtLogin.Click += (_, _) =>
+        {
+            try
+            {
+                LaunchAtLogin.SetRegistered(launchAtLogin.Checked);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                RefreshLaunchAtLogin();
+                SetStatus("Webby couldn’t change the Windows startup setting.");
+            }
+        };
         apply.Click += (_, _) =>
         {
             string value = address.Text.Trim();
@@ -93,7 +111,7 @@ sealed class SettingsForm : Form
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             try
             {
-                var next = new WallpaperSettings(value, selectedLayout, ids, enabled.Checked, pendingDisplayWebsites);
+                var next = new WallpaperSettings(value, selectedLayout, ids, enabled.Checked, pendingDisplayWebsites, pauseOnBattery.Checked);
                 Preferences.Save(next);
                 stored = next;
                 onApply(next);
@@ -113,7 +131,22 @@ sealed class SettingsForm : Form
         layout.SelectedItem = current.Layout;
         if (layout.SelectedIndex < 0) layout.SelectedItem = WallpaperLayout.Normal;
         enabled.Checked = current.Enabled;
+        pauseOnBattery.Checked = current.PauseOnBattery;
         PopulateDisplays(screens, current.Displays);
+    }
+
+    internal void RefreshLaunchAtLogin()
+    {
+        try
+        {
+            launchAtLogin.Checked = LaunchAtLogin.IsRegistered();
+            launchAtLogin.Enabled = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            launchAtLogin.Enabled = false;
+            SetStatus("Webby couldn’t read the Windows startup setting.");
+        }
     }
 
     internal void UpdateDisplays(Display[] screens)
