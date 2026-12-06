@@ -19,6 +19,11 @@ struct AppMain: App {
 	}
 
 	var body: some Scene {
+		// The Websites window must stay closed at launch. `defaultLaunchBehavior(.suppressed)` needs macOS 15 and scene builders can't check availability, so Settings is listed first (SwiftUI auto-opens a window scene that comes first) and window restoration is off in `setUpConfig()`. Verify on macOS 14 and 15+ that no window opens at launch.
+		Settings {
+			SettingsScreen()
+				.environmentObject(appState)
+		}
 		Window("Websites", id: "websites") {
 			WebsitesScreen()
 				.environmentObject(appState)
@@ -26,16 +31,13 @@ struct AppMain: App {
 		.windowToolbarStyle(.unifiedCompact)
 		.windowResizability(.contentSize)
 		.defaultPosition(.center)
-		.defaultLaunchBehavior(.suppressed)
-		Settings {
-			SettingsScreen()
-				.environmentObject(appState)
-		}
 	}
 
 	private func setUpConfig() {
 		UserDefaults.standard.register(defaults: [
-			"NSApplicationCrashOnExceptions": true
+			"NSApplicationCrashOnExceptions": true,
+			// Don't reopen the Websites window from the previous session.
+			"NSQuitAlwaysKeepsWindows": false
 		])
 
 		SSApp.setUpExternalEventListeners()

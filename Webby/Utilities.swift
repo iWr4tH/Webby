@@ -5662,3 +5662,43 @@ private struct OnDoubleClickRepresentable<Content: View>: NSViewRepresentable {
 
 	func updateNSView(_ nsView: HostingView<Content>, context: Context) {}
 }
+
+
+// MARK: - macOS 14 compatibility
+
+extension View {
+	/**
+	Floating, non-minimizable window on macOS 15 and later. macOS 14 uses `FloatingWindowConfigurator`.
+	*/
+	@ViewBuilder
+	func floatingUnminimizableWindow() -> some View {
+		if #available(macOS 15, *) {
+			windowMinimizeBehavior(.disabled)
+				.windowLevel(.floating)
+		} else {
+			background(FloatingWindowConfigurator())
+		}
+	}
+}
+
+/**
+Sets the hosting window to float and disables its minimize button on macOS 14, where the SwiftUI window modifiers are unavailable.
+*/
+private struct FloatingWindowConfigurator: NSViewRepresentable {
+	func makeNSView(context: Context) -> NSView {
+		let view = NSView()
+
+		DispatchQueue.main.async { [weak view] in
+			guard let window = view?.window else {
+				return
+			}
+
+			window.level = .floating
+			window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
+		}
+
+		return view
+	}
+
+	func updateNSView(_ nsView: NSView, context: Context) {}
+}

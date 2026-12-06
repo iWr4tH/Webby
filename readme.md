@@ -6,7 +6,7 @@ Show a live website as your wallpaper, your native screen saver, or both.
 
 **Contributors** · [Maintainer guide](docs/maintainer-guide.md) · [Agent instructions](AGENTS.md)
 
-**macOS 15.2 and later** for the app (an earlier minimum is being tested) · **macOS 12 and later** for the screen saver
+**macOS 14 and later** for the app (not yet tested live on macOS 14) · **macOS 12 and later** for the screen saver
 
 Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by side so you can switch between them with one click, and the menu bar **W** has **Wallpaper Settings…** and **Screen Saver Settings…** to open either one directly. The two keep separate websites and display choices.
 
