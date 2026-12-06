@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Webby</string>
+	<key>CFBundleName</key>
+	<string>Webby</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>WebbyDefaultWebsiteURL</key>
+	<string>$(WEBBY_DEFAULT_SAVER_URL)</string>
+	<key>WebbyDefaultSaverSpan</key>
+	<string>$(WEBBY_DEFAULT_SAVER_SPAN)</string>
+	<key>WebbyDefaultSaverDisplayIDs</key>
+	<string>$(WEBBY_DEFAULT_SAVER_SPAN_DISPLAYS)</string>
+	<key>NSPrincipalClass</key>
+	<string>WebbyScreenSaverView</string>
+</dict>
+</plist>

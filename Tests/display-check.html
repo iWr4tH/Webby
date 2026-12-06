@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webby Display Check</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: #101a2b; color: #fff; font: 15px system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  header { position: fixed; top: 42px; left: 42px; max-width: calc(100vw - 60px); padding: 12px 16px; border: 1px solid #92c9fd; background: #101a2b; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  output { font: 14px ui-monospace, monospace; color: #b9e2ff; }
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <h1>Webby Display Check</h1>
+  <output id="metrics"></output>
+</header>
+<script>
+  const canvas = document.querySelector('canvas');
+  const metrics = document.querySelector('#metrics');
+  const grid = 120;
+  const maxPixels = 16_000_000;
+  const maxSide = 16_384;
+  let densityQuery;
+
+  function draw() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const density = window.devicePixelRatio || 1;
+    if (width < 1 || height < 1) return;
+
+    const backing = Math.min(density, Math.sqrt(maxPixels / (width * height)), maxSide / Math.max(width, height));
+    const backingWidth = Math.max(1, Math.floor(width * backing));
+    const backingHeight = Math.max(1, Math.floor(height * backing));
+    if (canvas.width !== backingWidth) canvas.width = backingWidth;
+    if (canvas.height !== backingHeight) canvas.height = backingHeight;
+    metrics.value = `${width} × ${height} CSS px · DPR ${density}${backing < density ? ' · canvas limited' : ''}`;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(backingWidth / width, 0, 0, backingHeight / height, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#526582';
+    ctx.beginPath();
+    for (let x = grid; x < width; x += grid) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, height);
+    }
+    for (let y = grid; y < height; y += grid) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(width, y + 0.5);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#77f0bd';
+    ctx.fillStyle = '#e7f2ff';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    for (let x = grid / 2; x < width; x += grid) {
+      for (let y = grid / 2; y < height; y += grid) {
+        ctx.beginPath();
+        ctx.arc(x, y, 23, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.fillText(`${x}, ${y}`, x, y + 40);
+      }
+    }
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffa96b';
+    ctx.strokeRect(1, 1, width - 2, height - 2);
+    ctx.fillStyle = '#ffe1c6';
+    ctx.font = '14px monospace';
+    for (let x = 30; x < width - 30; x += grid) {
+      ctx.fillText(`x ${x}`, x, 19);
+      ctx.fillText(`x ${x}`, x, height - 8);
+    }
+    for (let y = 38; y < height - 20; y += grid) {
+      ctx.textAlign = 'left';
+      ctx.fillText(`y ${y}`, 7, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(`y ${y}`, width - 7, y);
+    }
+  }
+
+  function watchDensity() {
+    densityQuery = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    densityQuery.addEventListener('change', () => {
+      watchDensity();
+      draw();
+    }, { once: true });
+  }
+
+  window.addEventListener('resize', draw);
+  watchDensity();
+  draw();
+</script>
+</body>
+</html>

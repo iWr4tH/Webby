@@ -1,0 +1,85 @@
+using System.Drawing;
+using Webby;
+
+static void Expect(bool result, string message)
+{
+    if (!result) throw new InvalidOperationException(message);
+}
+
+Display[] displays = [
+    new("primary", new(0, 0, 2560, 1440)),
+    new("left", new(-1920, 116, 1920, 1080)),
+    new("right", new(2624, -150, 1920, 1080))
+];
+var selection = WallpaperPlan.Select(displays, ["left", "missing", "right", "left"]);
+Expect(selection.Select(display => display.Id).SequenceEqual(["left", "right"]), "Selected displays follow saved order without duplicates.");
+Expect(WallpaperPlan.Select(displays, ["missing"]).Single() == displays[0], "A disconnected selection falls back to primary.");
+Expect(WallpaperPlan.Select(displays, []).Single() == displays[0], "The default is primary.");
+Expect(WallpaperPlan.Select([], ["left"]).Length == 0, "A desktop without displays has no surfaces.");
+Expect(WallpaperPlan.Create(selection, WallpaperLayout.Normal).Single().Bounds == displays[1].Bounds, "Normal uses the first selected screen.");
+
+foreach (var layout in new[] { WallpaperLayout.Repeat, WallpaperLayout.Fill, WallpaperLayout.Tile })
+    Expect(WallpaperPlan.Create(selection, layout).Length == 2, $"{layout} uses one surface per selected screen.");
+
+var span = WallpaperPlan.Create(selection, WallpaperLayout.Span).Single();
+Expect(span.Bounds == new Rectangle(-1920, -150, 6464, 1346), "Span uses the bounding rectangle including the gap.");
+Expect(span.Clip[0] == new Rectangle(0, 266, 1920, 1080), "The left monitor gets local coordinates.");
+Expect(span.Clip[1] == new Rectangle(4544, 0, 1920, 1080), "The right monitor gets local coordinates.");
+Expect(!span.Clip.Any(rect => rect.Contains(2100, 600)), "A gap stays outside the visible region.");
+var hd = new[] { new Display("1", new(0, 0, 1920, 1080)), new Display("2", new(1920, 0, 1920, 1080)), new Display("3", new(3840, 0, 1920, 1080)) };
+Expect(WallpaperPlan.Create(hd, WallpaperLayout.Span).Single().Bounds.Size == new Size(5760, 1080), "Three 1080p screens give one 5760 by 1080 viewport.");
+
+var saverSpan = WallpaperPlan.CreateSaver(selection, span: true).Single();
+Expect(saverSpan.Bounds == span.Bounds && saverSpan.Clip.SequenceEqual(span.Clip), "The screen saver spans and clips the same monitor arrangement.");
+Expect(WallpaperPlan.CreateSaver(selection, span: false).Length == 2, "The default screen saver repeats on each display.");
+var saverPreview = new Rectangle(0, 0, 160, 100);
+Expect(WallpaperPlan.CreateSaver(selection, span: true, preview: saverPreview).Single().Bounds == saverPreview,
+    "The embedded screen saver preview uses the Windows preview size.");
+Expect(WallpaperPlan.CreateSaver([], span: true).Length == 0, "The full-screen saver tolerates no displays.");
+
+Expect(Website.TryAddress("https://example.org/[[screenWidth]]?h=[[screenHeight]]", new Size(5760, 1080))?.AbsoluteUri ==
+    "https://example.org/5760?h=1080", "Viewport dimensions replace the templates.");
+Expect(Website.TryAddress(" https://example.org ")?.Host == "example.org", "A complete website address is accepted.");
+Expect(Website.TryAddress("https://u:p@example.org") is null && Website.TryAddress("file:///index.html") is null, "Embedded credentials and non-web schemes are rejected.");
+var displayWebsites = new Dictionary<string, string> { ["left"] = "https://left.example", ["right"] = "https://right.example", ["bad"] = "file:///x" };
+Expect(Website.ForDisplay("https://shared.example", displayWebsites, "LEFT", new Size(1920, 1080))?.Host == "left.example", "A display uses its assigned website.");
+Expect(Website.ForDisplay("https://shared.example", displayWebsites, "right", new Size(1920, 1080))?.Host == "right.example", "Two displays can use different websites.");
+Expect(Website.ForDisplay("https://shared.example", displayWebsites, null, new Size(5760, 1080))?.Host == "shared.example", "Span uses the shared website.");
+Expect(Website.ForDisplay("https://shared.example", displayWebsites, "bad", Size.Empty)?.Host == "shared.example", "An invalid display override falls back.");
+Expect(Launch.Parse([], false).Mode == RunMode.Settings && Launch.Parse([], true).Mode == RunMode.ConfigureSaver, "The executable and saver have different startup defaults.");
+Expect(Launch.Parse(["/S"], true).Mode == RunMode.RunSaver, "Windows can start the saver.");
+Expect(Launch.Parse(["/p", "42"], true) == new Launch(RunMode.PreviewSaver, 42), "The preview can use the provided window.");
+Expect(Launch.Parse(["/c:42"], true) == new Launch(RunMode.ConfigureSaver, 42), "Configuration can be owned by a Windows dialog.");
+Expect(Launch.Parse(["/p:0"], true).Mode == RunMode.Invalid, "Invalid preview handles cannot start a full-screen saver.");
+var scaled = new Size(3840, 2160);
+Expect(BrowserViewport.CssSize(scaled, 1.5, WallpaperLayout.Repeat) == new Size(2560, 1440), "Repeat uses the scaled monitor’s CSS viewport.");
+Expect(BrowserViewport.CssSize(scaled, 2, WallpaperLayout.Span) == scaled, "Span retains one common physical-pixel canvas.");
+var saved = new[] { "left", "right" };
+var disconnected = displays.Where(display => display.Id != "right").ToArray();
+Expect(WallpaperPlan.Create(WallpaperPlan.Select(disconnected, saved), WallpaperLayout.Repeat).Length == 1, "Disconnect keeps the remaining selected display.");
+Expect(WallpaperPlan.Create(WallpaperPlan.Select(displays, saved), WallpaperLayout.Repeat).Length == 2, "A reconnect restores the saved selection.");
+Expect(BrowserViewport.UsesDisplayScale(WallpaperLayout.Repeat), "Repeat follows the monitor DPI.");
+Expect(!BrowserViewport.UsesDisplayScale(WallpaperLayout.Span), "Span keeps the same scale across the canvas.");
+
+var preferencesFolder = Directory.CreateTempSubdirectory("webby-test-");
+try
+{
+    var file = Path.Combine(preferencesFolder.FullName, "screensaver.json");
+    var defaults = new SaverSettings("");
+    Expect(Preferences.Read(file, defaults) == defaults, "A clean install starts with no site and Span off.");
+    File.WriteAllText(file, """{"Address":"https://example.org/"}""");
+    var upgraded = Preferences.Read(file, defaults);
+    Expect(upgraded is { Address: "https://example.org/", Span: false, DisplayWebsites: null },
+        "Older settings retain the address and get safe defaults for new options.");
+    File.WriteAllText(file, """{"Address":"https://example.org/","Span":true,"DisplayWebsites":{"left":"https://left.example/"}}""");
+    var current = Preferences.Read(file, defaults);
+    Expect(current.Span && current.DisplayWebsites?["left"] == "https://left.example/",
+        "Current settings preserve Span and saved display websites.");
+    File.WriteAllText(file, "{");
+    Expect(Preferences.Read(file, defaults) == defaults, "A damaged config falls back to defaults.");
+}
+finally
+{
+    preferencesFolder.Delete(recursive: true);
+}
+Console.WriteLine("Windows geometry, scaling, preferences, address, and screen saver argument tests passed.");

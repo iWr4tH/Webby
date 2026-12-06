@@ -1,0 +1,147 @@
+import Cocoa
+import Combine
+import KeyboardShortcuts
+
+extension AppState {
+	func setUpEvents() {
+		menu.onUpdate = { [self] in
+			updateMenu()
+		}
+
+		webViewController.didLoadPublisher
+			.sink { [self] result in
+				switch result {
+				case .success:
+					statusItemButton.toolTip = webViewController.website?.tooltip
+				case .failure(let error):
+					webViewError = error
+				}
+			}
+			.store(in: &cancellables)
+
+		powerSourceWatcher?.didChangePublisher
+			.sink { [self] _ in
+				guard Defaults[.deactivateOnBattery] else {
+					return
+				}
+
+				setEnabledStatus()
+			}
+			.store(in: &cancellables)
+
+		SSEvents.deviceDidWake
+			.sink { [self] in reloadWebsite() }
+			.store(in: &cancellables)
+
+		SSEvents.isScreenLocked
+			.sink { [self] in
+				isScreenLocked = $0
+				setEnabledStatus()
+			}
+			.store(in: &cancellables)
+
+		Defaults.publisher(.websites, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] in
+				resetTimer()
+				recreateWebViewAndReload()
+
+				// We never destroy the webview, so we have to make sure it's not in browsing mode when there are no websites.
+				if $0.newValue.isEmpty {
+					Defaults[.isBrowsingMode] = false
+				}
+			}
+			.store(in: &cancellables)
+
+		Defaults.publisher(.isBrowsingMode)
+			.receive(on: DispatchQueue.main)
+			.sink { [self] change in
+				isBrowsingMode = change.newValue
+			}
+			.store(in: &cancellables)
+
+		Defaults.publisher(.hideMenuBarIcon)
+			.sink { [self] _ in
+				handleMenuBarIcon()
+			}
+			.store(in: &cancellables)
+
+		Defaults.publisher(.opacity, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in updateWindowAppearance() }
+			.store(in: &cancellables)
+
+		Defaults.publisher(.reloadInterval)
+			.sink { [self] _ in
+				resetTimer()
+			}
+			.store(in: &cancellables)
+
+		Publishers.Merge3(
+			NSScreen.publisher,
+			Defaults.publisher(.wallpaperDisplayIDs, options: []).map { _ in () },
+			Defaults.publisher(.extendWebbyBelowMenuBar, options: []).map { _ in () }
+		)
+			.receive(on: DispatchQueue.main)
+			.sink { [self] in refreshWallpaperLayout() }
+			.store(in: &cancellables)
+
+		Defaults.publisher(.wallpaperWebsiteIDs, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in loadUserURL(force: false) }
+			.store(in: &cancellables)
+
+		Defaults.publisher(.wallpaperLayout, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in
+				refreshWallpaperLayout()
+				reloadWebsite()
+			}
+			.store(in: &cancellables)
+
+		Defaults.publisher(.deactivateOnBattery)
+			.sink { [self] _ in
+				setEnabledStatus()
+			}
+			.store(in: &cancellables)
+
+		Publishers.Merge(
+			Defaults.publisher(.showOnAllSpaces, options: []).map { _ in () },
+			Defaults.publisher(.bringBrowsingModeToFront, options: []).map { _ in () }
+		)
+			.receive(on: DispatchQueue.main)
+			.sink { [self] in updateWindowAppearance() }
+			.store(in: &cancellables)
+
+		Defaults.publisher(.muteAudio, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in
+				recreateWebViewAndReload()
+			}
+			.store(in: &cancellables)
+
+		KeyboardShortcuts.onKeyUp(for: .toggleBrowsingMode) {
+			Defaults[.isBrowsingMode].toggle()
+		}
+
+		KeyboardShortcuts.onKeyUp(for: .toggleEnabled) { [self] in
+			isManuallyDisabled.toggle()
+		}
+
+		KeyboardShortcuts.onKeyUp(for: .reload) { [self] in
+			reloadWebsite()
+		}
+
+		KeyboardShortcuts.onKeyUp(for: .nextWebsite) {
+			WebsitesController.shared.makeNextCurrent()
+		}
+
+		KeyboardShortcuts.onKeyUp(for: .previousWebsite) {
+			WebsitesController.shared.makePreviousCurrent()
+		}
+
+		KeyboardShortcuts.onKeyUp(for: .randomWebsite) {
+			WebsitesController.shared.makeRandomCurrent()
+		}
+	}
+}

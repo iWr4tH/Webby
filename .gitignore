@@ -1,0 +1,5 @@
+xcuserdata/
+
+.env
+.env.*
+!.env.example
