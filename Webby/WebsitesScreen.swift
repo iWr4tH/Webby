@@ -68,8 +68,7 @@ struct WebsitesScreen: View {
 			}
 			.keyboardShortcut("+")
 		}
-		.windowMinimizeBehavior(.disabled)
-		.windowLevel(.floating)
+		.floatingUnminimizableWindow()
 	}
 }
 
