@@ -24,3 +24,7 @@ Webby has native macOS and Windows editions. This file applies throughout the re
 - Keep wallpaper and screen saver settings independent. Changes to the code do not authorize permanent changes to a user's desktop, screen saver selection, or idle and lock settings.
 - Report which checks ran on the actual target platform. Compilation and an isolated renderer test do not verify native desktop placement, full-screen saver behavior, or idle activation.
 - Keep durable instructions in the repo. Explain the user-visible change, how another person can reproduce the check, and what remains unverified in the pull request.
+
+## Where the owner's AI rules live
+
+- The repository owner keeps his AI rules and decisions in a separate private AI workflow repository. Agents working for him read its `DECISIONS.md` before advising on or changing AI tools, models, bots or routines, and save notes about how AI is used there, not here.
