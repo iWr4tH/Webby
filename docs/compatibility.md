@@ -1,6 +1,6 @@
-# Webby 0.2.0 compatibility checks
+# Webby compatibility checks
 
-Use the checklist in [the results template](compatibility/RESULTS-TEMPLATE.md) for a new test run. The [0.2.0 results record](compatibility/0.2.0.md) preserves the available release evidence and marks missing details as unknown or untested.
+Use the checklist in [the results template](compatibility/RESULTS-TEMPLATE.md) for a new test run. The [0.2.0 results record](compatibility/0.2.0.md) preserves the available release evidence and marks missing details as unknown or untested. The [0.3.1 results record](compatibility/0.3.1.md) covers the Settings window fix and the GitHub upgrade test.
 
 ## Display test page
 
