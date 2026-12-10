@@ -115,10 +115,60 @@ private struct GeneralSettings: View {
 			} header: {
 				Text("Browsing mode")
 			}
+			Section {
+				UpdateCheckSetting()
+			}
 			Section {} footer: {
 				ClearWebsiteDataSetting()
 					.controlSize(.small)
 			}
+		}
+	}
+}
+
+private struct UpdateCheckSetting: View {
+	@State private var checking = false
+	@State private var status: String?
+	@State private var download: URL?
+	private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+	var body: some View {
+		LabeledContent("Webby version", value: version)
+		Button("Check for Updates") {
+			Task { await check() }
+		}
+		.disabled(checking)
+
+		if let status {
+			Text(status)
+				.font(.callout)
+				.foregroundStyle(.secondary)
+		}
+		if let download {
+			Link("Open Download", destination: download)
+		}
+	}
+
+	@MainActor
+	private func check() async {
+		guard !checking else { return }
+		checking = true
+		status = "Checking GitHub…"
+		download = nil
+		defer { checking = false }
+
+		do {
+			switch try await WebbyUpdateCheck.fetch(installedVersion: version) {
+			case .current:
+				status = "You’re up to date."
+			case .missingDownload:
+				status = "A newer version is listed, but there’s no download for this Mac yet."
+			case .available(let version, let isPreview, let url):
+				status = isPreview ? "Webby \(version) Preview is available." : "Webby \(version) is available."
+				download = url
+			}
+		} catch {
+			status = "Couldn’t check GitHub. Try again in a moment."
 		}
 	}
 }

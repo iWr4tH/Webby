@@ -1,4 +1,6 @@
 using System.Security;
+using System.Net.Http;
+using System.Text.Json;
 
 namespace Webby;
 
@@ -29,6 +31,10 @@ sealed class SettingsForm : Form
     private readonly ComboBox keepAwake = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly Label runtime = Hint();
     private readonly Button getRuntime = new() { Text = "Get Microsoft WebView2…", AutoSize = true };
+    private readonly Button checkUpdates = new() { Text = "Check for Updates", AutoSize = true };
+    private readonly Button openDownload = new() { Text = "Open Download", AutoSize = true, Enabled = false };
+    private readonly Label updateStatus = Hint();
+    private WebbyUpdate? availableUpdate;
 
     private readonly SaverSettingsPanel saver = new() { Dock = DockStyle.Fill };
     private readonly Action<WallpaperSettings> onApply;
@@ -127,8 +133,13 @@ sealed class SettingsForm : Form
         rows.Controls.Add(Heading("Browser"), 0, 5);
         rows.Controls.Add(runtime, 0, 6);
         rows.Controls.Add(getRuntime, 0, 7);
+        var updateButtons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        updateButtons.Controls.Add(checkUpdates);
+        updateButtons.Controls.Add(openDownload);
+        rows.Controls.Add(updateButtons, 0, 8);
+        rows.Controls.Add(updateStatus, 0, 9);
         rows.Controls.Add(Hint("Webby’s tray icon reopens settings, reloads the wallpaper, or exits Webby. "
-            + "Windows may place it in the hidden icons area (^) of the taskbar."), 0, 8);
+            + "Windows may place it in the hidden icons area (^) of the taskbar."), 0, 10);
         generalTab.Controls.Add(rows);
 
         keepAwake.AccessibleName = "Keep awake";
@@ -143,6 +154,13 @@ sealed class SettingsForm : Form
         {
             if (!BrowserRuntime.OpenDownload())
                 runtime.Text = "Search for “Microsoft Edge WebView2 Runtime” in your browser to install it.";
+        };
+        checkUpdates.Click += async (_, _) => await CheckForUpdatesAsync();
+        openDownload.Click += (_, _) =>
+        {
+            if (availableUpdate is null) return;
+            if (!Shell.Open(availableUpdate.Download.AbsoluteUri))
+                updateStatus.Text = "Webby couldn’t open the download page. Try again in your browser.";
         };
         launchAtLogin.Click += (_, _) =>
         {
@@ -250,6 +268,45 @@ sealed class SettingsForm : Form
         RefreshLaunchAtLogin();
         runtime.Text = BrowserRuntime.Description;
         getRuntime.Visible = !BrowserRuntime.IsAvailable;
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        availableUpdate = null;
+        openDownload.Enabled = false;
+        checkUpdates.Enabled = false;
+        updateStatus.Text = "Checking for updates…";
+        try
+        {
+            string? architecture = Updates.CurrentArchitecture;
+            if (architecture is null)
+            {
+                updateStatus.Text = "No compatible Windows download is available for this processor.";
+                return;
+            }
+
+            Version installed = typeof(Updates).Assembly.GetName().Version ?? new Version(0, 0, 0);
+            Version current = new(installed.Major, installed.Minor, Math.Max(installed.Build, 0));
+            UpdateCheckResult result = await Updates.CheckAsync(current, architecture);
+            availableUpdate = result.Update;
+            if (availableUpdate is null)
+                updateStatus.Text = result.HasNewerRelease
+                    ? "A newer Webby release exists, but no compatible download is available for this processor."
+                    : "Webby is up to date.";
+            else
+            {
+                updateStatus.Text = $"Webby {availableUpdate.Version} is available{(availableUpdate.Preview ? " (preview)" : "")}.";
+                openDownload.Enabled = true;
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            updateStatus.Text = "Webby couldn’t check for updates. Check your connection and try again.";
+        }
+        finally
+        {
+            checkUpdates.Enabled = true;
+        }
     }
 
     internal void RefreshLaunchAtLogin()

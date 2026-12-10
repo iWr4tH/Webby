@@ -74,6 +74,28 @@ Expect(KeepAwakeState.ExecutionState(KeepAwake.System) == (KeepAwakeState.Contin
     "Keeping the computer awake still lets the display sleep.");
 Expect((KeepAwakeState.ExecutionState(KeepAwake.SystemAndDisplay) & KeepAwakeState.DisplayRequired) != 0, "The display option keeps the display on.");
 
+var releases = """
+[
+  {"tag_name":"v0.3.0","draft":false,"prerelease":false,"assets":[{"name":"Webby-0.3.0-Windows-x64.zip","state":"uploaded"}]},
+  {"tag_name":"v0.4.0","draft":true,"prerelease":false,"assets":[{"name":"Webby-0.4.0-Windows-x64.zip","state":"uploaded"}]},
+  {"tag_name":"v0.3.1","draft":false,"prerelease":true,"assets":[{"name":"Webby-0.3.1-Windows-arm64.zip","state":"uploaded"}]},
+  {"tag_name":"v0.3.2","draft":false,"prerelease":false,"assets":[{"name":"Webby-0.3.2-Windows-x64.zip","state":"created"}]},
+  {"tag_name":"v999999999999999999999.0.0","draft":false,"prerelease":false,"assets":[{"name":"Webby-999999999999999999999.0.0-Windows-x64.zip","state":"uploaded"}]},
+  {"tag_name":"release/0.9.0","draft":false,"prerelease":false,"assets":[{"name":"Webby-0.9.0-Windows-x64.zip","state":"uploaded"}]},
+  {"tag_name":"v0.3.0","draft":false,"prerelease":false,"assets":[{"name":"Webby-0.3.0-Windows-x64.msi","state":"uploaded"}]}
+]
+""";
+var update = Updates.FindResult(releases, new Version(0, 2, 0), "x64").Update;
+Expect(update is not null && update.Version == new Version(0, 3, 0), "The highest newer uploaded x64 release is selected.");
+Expect(update!.Download.AbsoluteUri == "https://github.com/iWr4tH/Webby/releases/download/v0.3.0/Webby-0.3.0-Windows-x64.zip", "The download URL uses the official release path and expected asset name.");
+Expect(Updates.FindResult(releases, new Version(0, 3, 0), "x64").Update is null, "Equal releases are not offered.");
+Expect(Updates.FindResult(releases, new Version(0, 3, 0), "arm64").Update?.Version == new Version(0, 3, 1), "Preview releases are accepted when the matching architecture asset is uploaded.");
+Expect(Updates.FindResult(releases, new Version(0, 2, 0), "arm64").Update?.Version == new Version(0, 3, 1), "Wrong architecture assets do not block a compatible release.");
+Expect(Updates.FindResult(releases, new Version(0, 3, 0), "x64").Update is null, "Missing, wrong-state, and malformed assets are rejected.");
+Expect(Updates.FindResult(releases, new Version(0, 3, 0), "x64").HasNewerRelease, "A newer release without a compatible uploaded asset is distinguished from being up to date.");
+Expect(Updates.FindResult("[{\"tag_name\":\"v01.2.3\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]", new Version(0, 0, 0), "x64").Update is null,
+    "Noncanonical leading-zero versions are rejected.");
+
 var preferencesFolder = Directory.CreateTempSubdirectory("webby-test-");
 try
 {

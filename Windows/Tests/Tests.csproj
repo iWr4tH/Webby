@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
     <Compile Include="../Webby/Preferences.cs" />
+    <Compile Include="../Webby/Updates.cs" />
   </ItemGroup>
 </Project>

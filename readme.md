@@ -53,6 +53,10 @@ If neither Webby nor Options can save an address, a local build can provide a fa
 - **Launch at login** starts Webby when you log in.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off and the screen saver start. **Keep the computer and display awake** keeps the display on, which also stops macOS from starting the screen saver.
 
+## Updates
+
+In **Settings → General**, use **Check for Updates** to see whether GitHub has a newer Mac download. Choose **Open Download** to get the ZIP. Quit Webby before replacing the app and saver. Your settings carry over.
+
 ## Build and check locally
 
 Open `Webby.xcodeproj` and build the **Webby** scheme. That scheme builds both `Webby.app` and `Webby.saver`.
