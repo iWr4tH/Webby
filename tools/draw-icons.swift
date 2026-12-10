@@ -22,33 +22,35 @@ func drawIcon(_ pixels: Int, isMenuIcon: Bool) -> CGImage {
 		context.saveGState()
 		context.addPath(CGPath(roundedRect: tile, cornerWidth: 206, cornerHeight: 206, transform: nil))
 		context.clip()
-		let gradient = CGGradient(colorsSpace: space, colors: [color(0.13, 0.10, 0.26), color(0.32, 0.18, 0.58)] as CFArray, locations: [0, 1])!
+		let gradient = CGGradient(colorsSpace: space, colors: [color(0.64, 0.17, 0.25), color(0.94, 0.46, 0.32)] as CFArray, locations: [0, 1])!
 		context.drawLinearGradient(gradient, start: .init(x: 140, y: 110), end: .init(x: 910, y: 900), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 		context.restoreGState()
 	}
 
-	let mark = CGMutablePath()
-	mark.move(to: CGPoint(x: 233, y: 690))
-	mark.addLine(to: CGPoint(x: 380, y: 343))
-	mark.addLine(to: CGPoint(x: 512, y: 555))
-	mark.addLine(to: CGPoint(x: 646, y: 343))
-	mark.addLine(to: CGPoint(x: 798, y: 698))
-
+	// Keep the marks distinct on the menu bar and on the smallest Windows icons.
+	let compact = isMenuIcon || pixels <= 24
 	if isMenuIcon {
-		context.translateBy(x: -143, y: -142)
-		context.scaleBy(x: 1.28, y: 1.28)
+		context.translateBy(x: 512, y: 512)
+		context.scaleBy(x: 1.34, y: 1.34)
+		context.translateBy(x: -512, y: -534)
 	}
-	context.addPath(mark)
+
+	let ink = isMenuIcon ? color(0, 0, 0) : color(1, 0.98, 0.94)
+	let sun = isMenuIcon ? ink : color(1, 0.87, 0.58)
 	context.setLineCap(.round)
-	context.setLineJoin(.round)
-	context.setLineWidth(isMenuIcon ? 100 : 103)
-	context.setStrokeColor(isMenuIcon ? color(0, 0, 0) : color(0.57, 0.99, 0.86))
+	context.setLineWidth(compact ? 68 : 57)
+	context.setStrokeColor(sun)
+	context.addArc(center: CGPoint(x: 512, y: 594), radius: 116, startAngle: 0, endAngle: .pi, clockwise: false)
 	context.strokePath()
 
-	if !isMenuIcon {
-		context.setFillColor(color(0.98, 0.77, 0.37))
-		context.fillEllipse(in: CGRect(x: 745, y: 645, width: 106, height: 106))
+	context.setStrokeColor(ink)
+	let lines: [(y: CGFloat, halfWidth: CGFloat)] = [(523, 250), (405, 167), (297, 83)]
+	for line in compact ? lines.prefix(2) : lines.prefix(3) {
+		context.move(to: CGPoint(x: 512 - line.halfWidth, y: compact ? line.y - 48 : line.y))
+		context.addLine(to: CGPoint(x: 512 + line.halfWidth, y: compact ? line.y - 48 : line.y))
 	}
+	context.strokePath()
+
 	return context.makeImage()!
 }
 

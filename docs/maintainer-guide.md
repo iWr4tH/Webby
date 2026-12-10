@@ -22,7 +22,7 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 
 Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. In Repeat, each selected display uses its assigned site or the default. Span uses the default and preserves the assignments for when the user switches back. A missing assignment or removed saved website falls back to the default.
 
-The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the macOS color and template assets and the matching Windows icon from one design.
+The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
 
 ## Settings layout
 

@@ -12,7 +12,7 @@ Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by sid
 
 ## Wallpaper
 
-Open **Webby.app**. Its purple **W** stays in the Dock while Webby runs. Click it to reopen settings. Use the **W** in the menu bar to add websites, switch between saved sites, or open settings.
+Open **Webby.app**. Its **Horizon** icon stays in the Dock while Webby runs. Click it to reopen settings. Use the matching icon in the menu bar to add websites, switch between saved sites, or open settings.
 
 In **Settings → Wallpaper**:
 
