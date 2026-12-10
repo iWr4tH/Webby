@@ -73,6 +73,9 @@ xcrun clang -fobjc-arc Tests/SaverURLTests.m ScreenSaver/WebbySaverURL.m \
 xcrun clang -fobjc-arc Tests/SaverSpanTests.m ScreenSaver/WebbySaverSpan.m \
   -framework Foundation -o /tmp/webby-saver-span-tests
 /tmp/webby-saver-span-tests
+
+swiftc Webby/UpdateCheck.swift Tests/UpdateCheckTests.swift -o /tmp/webby-update-check-tests
+/tmp/webby-update-check-tests
 ```
 
 Use the [display test and compatibility record](compatibility.md) for repeatable browser checks and hardware results.
@@ -83,11 +86,11 @@ On Windows use .NET 10 and the commands in the [Windows guide](../Windows/README
 
 ## GitHub releases
 
-Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Users update by replacing the app and screen saver. Their settings are stored separately.
+Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Webby’s **Check for Updates** button reads the public GitHub release list when clicked. It looks for uploaded ZIPs for the current platform and sorts numeric versions, including releases marked as previews. The release tag must be formatted as three numbers, such as `v0.3.0`, and the archive names must match the check on both platforms. Users open the matching download and replace the app and saver. Their settings are stored separately.
 
 1. Build the Mac app and saver with the shared Xcode scheme. On Windows, publish a self-contained single-file build for x64 and ARM64. Put the executable in each Windows ZIP as both `Webby.exe` and `Webby.scr`.
 2. Include Webby’s MIT copyright and permission notices and the license and notice files for redistributed dependencies. Get the notices for the versions pinned by the build. Keep archives and machine-specific settings out of Git.
-3. For Mac ZIPs, strip debug symbols from the app, embedded extension, and saver to remove absolute build paths. Sign the modified bundles again, starting with the embedded extension. Extract the finished ZIP and verify signatures and architectures. For Windows, verify that both filenames contain the same executable and that the bundled WebView2 loader matches the architecture.
+3. For Mac ZIPs, strip debug symbols from the app, embedded extension, and both copies of the saver (embedded and standalone) to remove absolute build paths. Sign the modified bundles again, starting with the embedded extension and saver. Extract the finished ZIP and verify signatures and architectures. For Windows, verify that both filenames contain the same executable and that the bundled WebView2 loader matches the architecture.
 4. Audit the tracked source, reachable Git history, pull request text, and exact ZIPs for credentials, private links, and personal data. Check the author display names as well as email addresses. GitHub’s no-reply email setting still allows a display name in merge metadata. Confirm that distributed saver settings have empty local fallbacks.
 5. Create a SHA-256 checksum file for the three ZIPs. Tag the reviewed commit locally and upload the ZIPs and checksum file to a draft release. Compare the uploaded asset digests against the local files before publishing. After publishing, verify each download while signed out. Keep the previous release available as a rollback.
 6. Mark a package as a preview when native compatibility is still being checked. Identify unsigned or unnotarized downloads in the release notes and link the [compatibility record](compatibility.md).

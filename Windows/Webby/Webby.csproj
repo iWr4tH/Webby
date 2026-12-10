@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <AssemblyName>Webby</AssemblyName>
     <ApplicationIcon>Webby.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
