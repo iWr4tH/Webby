@@ -449,7 +449,7 @@ extension SSApp {
 	static func showSettingsWindow() {
 		// Run in the next runloop so it doesn't conflict with SwiftUI if run at startup.
 		DispatchQueue.main.async {
-			SSApp.activateIfAccessory()
+			SSApp.forceActivate()
 			EnvironmentValues().openSettings()
 		}
 	}

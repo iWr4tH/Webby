@@ -4,6 +4,7 @@ import KeyboardShortcuts
 
 struct SettingsScreen: View {
 	@Default(.settingsTab) private var selection
+	@State private var hostingWindow: NSWindow?
 
 	var body: some View {
 		TabView(selection: $selection) {
@@ -23,7 +24,15 @@ struct SettingsScreen: View {
 		.formStyle(.grouped)
 		.frame(width: 500)
 		.fixedSize()
-		.windowLevel(.floating + 1) // To ensure it's always above the Webby browser window.
+		.bindHostingWindow($hostingWindow)
+		.onChange(of: hostingWindow, initial: true) { _, window in
+			guard let window else { return }
+			window.level = .normal
+			window.styleMask.insert(.miniaturizable)
+			// SwiftUI's Settings scene hides the standard minimize control.
+			window.standardWindowButton(.miniaturizeButton)?.isHidden = false
+			window.standardWindowButton(.miniaturizeButton)?.isEnabled = true
+		}
 	}
 }
 
