@@ -34,6 +34,7 @@ sealed class SettingsForm : Form
     private readonly Button checkUpdates = new() { Text = "Check for Updates", AutoSize = true };
     private readonly Button openDownload = new() { Text = "Open Download", AutoSize = true, Enabled = false };
     private readonly Label updateStatus = Hint();
+    private readonly Button reportProblem = new() { Text = "Report a Problem…", AutoSize = true };
     private WebbyUpdate? availableUpdate;
 
     private readonly SaverSettingsPanel saver = new() { Dock = DockStyle.Fill };
@@ -136,6 +137,7 @@ sealed class SettingsForm : Form
         var updateButtons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         updateButtons.Controls.Add(checkUpdates);
         updateButtons.Controls.Add(openDownload);
+        updateButtons.Controls.Add(reportProblem);
         rows.Controls.Add(updateButtons, 0, 8);
         rows.Controls.Add(updateStatus, 0, 9);
         rows.Controls.Add(Hint("Webby’s tray icon reopens settings, reloads the wallpaper, or exits Webby. "
@@ -156,6 +158,11 @@ sealed class SettingsForm : Form
                 runtime.Text = "Search for “Microsoft Edge WebView2 Runtime” in your browser to install it.";
         };
         checkUpdates.Click += async (_, _) => await CheckForUpdatesAsync();
+        reportProblem.Click += (_, _) =>
+        {
+            if (!ReportProblem())
+                updateStatus.Text = "Webby couldn’t open your browser. Report a problem at github.com/iWr4tH/Webby/issues.";
+        };
         openDownload.Click += (_, _) =>
         {
             if (availableUpdate is null) return;
@@ -175,6 +182,10 @@ sealed class SettingsForm : Form
             }
         };
     }
+
+    /// <summary>Opens a prefilled GitHub issue in the default browser. Nothing is sent until the user submits it.</summary>
+    internal static bool ReportProblem() =>
+        Shell.Open(ProblemReport.CurrentAddress(typeof(Updates).Assembly.GetName().Version));
 
     internal static TableLayoutPanel Rows()
     {

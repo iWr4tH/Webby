@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		4D87EDB8527542C782CBC0C8 /* UpdateCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0C30375984877B717FB01 /* UpdateCheck.swift */; };
+		B7E1A0C0F00D000000000001 /* ProblemReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E1A0C0F00D000000000002 /* ProblemReport.swift */; };
 		A1B2C3D40000000000000170 /* WebbyDisplayIdentifiers.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */; };
 		A1B2C3D40000000000000171 /* WebbyDisplayIdentifiers.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */; };
 		A1B2C3D40000000000000113 /* WebbySaverSpan.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000108 /* WebbySaverSpan.m */; };
@@ -91,6 +92,7 @@
 
 /* Begin PBXFileReference section */
 		C1A0C30375984877B717FB01 /* UpdateCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCheck.swift; sourceTree = "<group>"; };
+		B7E1A0C0F00D000000000002 /* ProblemReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProblemReport.swift; sourceTree = "<group>"; };
 		A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WebbyDisplayIdentifiers.m; sourceTree = "<group>"; };
 		A1B2C3D4000000000000010B /* WebbyDisplayIdentifiers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebbyDisplayIdentifiers.h; sourceTree = "<group>"; };
 		A1B2C3D40000000000000108 /* WebbySaverSpan.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WebbySaverSpan.m; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 				E32421352384E9D700D28A91 /* AddWebsiteScreen.swift */,
 				E333EB1A2385244E005FCE44 /* SettingsScreen.swift */,
 				C1A0C30375984877B717FB01 /* UpdateCheck.swift */,
+				B7E1A0C0F00D000000000002 /* ProblemReport.swift */,
 				E3EC5A85250D7A0C00ABE1A1 /* WelcomeScreen.swift */,
 				E3369A99265E344300BAC78B /* URLCommands.swift */,
 				E3494C1A297D38CC00983648 /* Intents.swift */,
@@ -423,6 +426,7 @@
 				E3FAF815264333D300CF7963 /* Website.swift in Sources */,
 				E333EB1B2385244E005FCE44 /* SettingsScreen.swift in Sources */,
 				4D87EDB8527542C782CBC0C8 /* UpdateCheck.swift in Sources */,
+				B7E1A0C0F00D000000000001 /* ProblemReport.swift in Sources */,
 				E354442F26062D6300CA060F /* WebsitesScreen.swift in Sources */,
 				E354443C2607505100CA060F /* WebsitesController.swift in Sources */,
 				E3EC5A86250D7A0C00ABE1A1 /* WelcomeScreen.swift in Sources */,

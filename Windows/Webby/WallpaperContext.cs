@@ -32,6 +32,8 @@ sealed class WallpaperContext : ApplicationContext
         trayMenu.Items.Add("Screen Saver Settings…", null, (_, _) => ShowSettings(SettingsTab.ScreenSaver));
         trayMenu.Items.Add("Reload Wallpaper", null, (_, _) => Render());
         trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Report a Problem…", null, (_, _) => SettingsForm.ReportProblem());
+        trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Quit Webby", null, (_, _) => ExitThread());
         tray = new NotifyIcon
         {

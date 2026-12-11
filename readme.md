@@ -57,6 +57,8 @@ If neither Webby nor Options can save an address, a local build can provide a fa
 
 In **Settings → General**, use **Check for Updates** to see whether GitHub has a newer Mac download. Choose **Open Download** to get the ZIP. Quit Webby before replacing the app and saver. Your settings carry over.
 
+To report a problem, choose **Report a Problem…** in **Settings → General** or in the **More** menu. Webby opens a new GitHub issue in your browser with the Webby and macOS versions filled in. Describe the problem, remove any private details, and submit it yourself. Webby sends nothing on its own.
+
 ## Build and check locally
 
 Open `Webby.xcodeproj` and build the **Webby** scheme. That scheme builds both `Webby.app` and `Webby.saver`.

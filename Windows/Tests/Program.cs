@@ -129,4 +129,23 @@ finally
 {
     preferencesFolder.Delete(recursive: true);
 }
-Console.WriteLine("Windows geometry, scaling, preferences, address, and screen saver argument tests passed.");
+string problemAddress = ProblemReport.Address("0.3.1 (Windows, x64)", "Windows 11 (10.0.26100, ARM64)");
+var problemUri = new Uri(problemAddress);
+Expect(problemUri.Scheme == "https" && problemUri.Host == "github.com" && problemUri.AbsolutePath == "/iWr4tH/Webby/issues/new",
+    "Report a Problem opens the repository's new issue page.");
+var problemQuery = problemUri.Query.TrimStart('?').Split('&').Select(pair => pair.Split('=', 2))
+    .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]));
+Expect(problemQuery["title"] == "Problem report" && problemQuery["labels"] == "bug", "The issue has a title and the bug label.");
+Expect(problemQuery["body"].StartsWith("**Describe the problem**\n\n\n\n**Info**"), "The description starts empty.");
+Expect(problemQuery["body"].Contains("- Webby version: 0.3.1 (Windows, x64)\n- Operating system: Windows 11 (10.0.26100, ARM64)\n"),
+    "The body includes the app and Windows versions.");
+Expect(!problemAddress.Contains(' ') && !problemAddress.Contains('\n') && !problemAddress.Contains('+'), "The title and body are percent-encoded.");
+Expect(ProblemReport.Body("a+b&c", "x").Contains("a+b&c") && ProblemReport.Address("a+b&c#", "x").Contains("a%2Bb%26c%23"),
+    "Reserved characters survive encoding.");
+Expect(ProblemReport.System(new Version(10, 0, 19045, 0), System.Runtime.InteropServices.Architecture.X64) == "Windows 10 (10.0.19045, x64)",
+    "Windows 10 is named by its build.");
+Expect(ProblemReport.System(new Version(10, 0, 26100, 0), System.Runtime.InteropServices.Architecture.Arm64) == "Windows 11 (10.0.26100, ARM64)",
+    "Windows 11 is named by its build.");
+Expect(ProblemReport.AppVersion(new Version(0, 3, 1, 0), System.Runtime.InteropServices.Architecture.Arm64) == "0.3.1 (Windows, ARM64)",
+    "The app version names the Windows build's processor.");
+Console.WriteLine("Windows geometry, scaling, preferences, address, problem report, and screen saver argument tests passed.");

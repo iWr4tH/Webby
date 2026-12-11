@@ -156,6 +156,10 @@ private struct UpdateCheckSetting: View {
 		if let download {
 			Link("Open Download", destination: download)
 		}
+		Button("Report a Problem…") {
+			WebbyProblemReport.currentURL.open()
+		}
+		.help("Opens a prefilled GitHub issue in your browser with Webby’s version and your macOS version. Nothing is sent until you submit it.")
 	}
 
 	@MainActor
