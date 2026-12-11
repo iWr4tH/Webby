@@ -44,6 +44,8 @@ extension AppState {
 
 		menu.addAboutItem()
 
+		menu.addLinkItem("Report a Problem…", destination: WebbyProblemReport.currentURL)
+
 		return menu
 	}
 

@@ -76,6 +76,9 @@ xcrun clang -fobjc-arc Tests/SaverSpanTests.m ScreenSaver/WebbySaverSpan.m \
 
 swiftc Webby/UpdateCheck.swift Tests/UpdateCheckTests.swift -o /tmp/webby-update-check-tests
 /tmp/webby-update-check-tests
+
+swiftc Webby/ProblemReport.swift Tests/ProblemReportTests.swift -o /tmp/webby-problem-report-tests
+/tmp/webby-problem-report-tests
 ```
 
 Use the [display test and compatibility record](compatibility.md) for repeatable browser checks and hardware results.

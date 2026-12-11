@@ -37,6 +37,7 @@ The screen saver starts with a fresh, muted browser session and hides the pointe
 - **Launch at login** registers the current location of Webby for your Windows account. Webby starts in the system tray and restores the saved wallpaper. If you move the executable, turn the option off and back on from the new folder.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off; **Keep the computer and display awake** keeps it on. Windows can still start the screen saver in both cases.
 - **Check for Updates** in the **General** tab looks for a newer ZIP on GitHub. If one is available, choose **Open Download**, then quit Webby and replace the app and screen saver files.
+- **Report a Problem…** in the **General** tab or the tray menu opens a new GitHub issue in your browser with the Webby and Windows versions filled in. Describe the problem, remove any private details, and submit it yourself. Webby sends nothing on its own.
 - **Browser** shows the installed WebView2 version, or a button to get it.
 
 ## Build and verify
