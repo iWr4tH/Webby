@@ -23,6 +23,34 @@ sealed class SettingsForm : Form
     private readonly ComboBox layout = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly CheckBox pauseOnBattery = new() { Text = "Deactivate while on battery", AutoSize = true };
     private readonly Button displayWebsites = new() { Text = "Websites by display…", AutoSize = true };
+    private readonly Button pageStatus = new() { Text = "Display status…", AutoSize = true, Enabled = false };
+    private readonly List<(string Name, BrowserSurface Page)> activePages = [];
+
+    internal void ClearPages()
+    {
+        activePages.Clear();
+        pageStatus.Enabled = false;
+    }
+
+    internal void AddPage(string name, BrowserSurface page)
+    {
+        activePages.Add((name, page));
+        pageStatus.Enabled = true;
+    }
+
+    private void ShowPageStatus()
+    {
+        var menu = new ContextMenuStrip();
+        // Let the clicked item finish dispatching its action before disposal.
+        menu.Closed += (_, _) => pageStatus.BeginInvoke(() => menu.Dispose());
+        foreach (var (name, page) in activePages)
+        {
+            var item = menu.Items.Add($"{name} · {page.Health} · Reload", null, (_, _) => page.ReloadPage());
+            item.Enabled = page.CanReload;
+        }
+        menu.Show(pageStatus, new Point(0, pageStatus.Height));
+    }
+
     private readonly Label count = new() { AutoSize = true };
     private readonly Label help = Hint();
     private readonly Label status = Hint();
@@ -92,6 +120,8 @@ sealed class SettingsForm : Form
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
         var apply = new Button { Text = "Apply", AutoSize = true };
         buttons.Controls.Add(apply);
+        buttons.Controls.Add(pageStatus);
+        pageStatus.Click += (_, _) => ShowPageStatus();
         rows.Controls.Add(buttons, 0, 11);
         wallpaperTab.Controls.Add(rows);
 
@@ -235,6 +265,11 @@ sealed class SettingsForm : Form
         var ids = stored.Displays.Where(id => !available.Contains(id) || checkedIds.Contains(id))
             .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (enabled.Checked && !WallpaperPlan.HasDisplaySelection(ids))
+        {
+            SetStatus("Select at least one display for the wallpaper.");
+            return;
+        }
         if (enabled.Checked && value.Length == 0
             && !WallpaperPlan.CanOmitMainWebsite(connected, ids, selectedLayout, pendingDisplayWebsites))
         {
@@ -501,9 +536,11 @@ sealed class SaverSettingsPanel : UserControl
     private bool Save()
     {
         string value = input.Text.Trim();
-        if (value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
+        if (!Website.CanSaveScreenSaver(value, span.Checked))
         {
-            status.Text = "Enter a complete website address that starts with http:// or https://.";
+            status.Text = string.IsNullOrWhiteSpace(value)
+                ? "Enter a main website when Span is on."
+                : "Enter a complete website address that starts with http:// or https://.";
             input.Focus();
             return false;
         }

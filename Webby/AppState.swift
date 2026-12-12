@@ -39,6 +39,8 @@ final class AppState: ObservableObject {
 		}
 	}
 
+	@Published private(set) var activePages = [UUID: WebViewController]()
+	private(set) var sharedSpan = false
 	private var primaryDisplayID: UUID?
 	private var recreateOnEnable = false
 	private var secondarySurfaces = [UUID: WallpaperSurface]()
@@ -70,6 +72,7 @@ final class AppState: ObservableObject {
 			if isEnabled {
 				refreshWallpaperLayout()
 			} else {
+				activePages = [:]
 				for window in wallpaperWindows {
 					window.orderOut(self)
 				}
@@ -193,6 +196,10 @@ final class AppState: ObservableObject {
 		let screens = WallpaperLayout.selectedScreens
 
 		guard let first = screens.first else {
+			activePages = [:]
+			// Clear the requested URL too, so reconnecting reloads even at the same size.
+			webViewController.loadURL("about:blank")
+			for surface in secondarySurfaces.values { surface.controller.loadURL("about:blank") }
 			for window in wallpaperWindows {
 				window.orderOut(self)
 			}
@@ -220,7 +227,9 @@ final class AppState: ObservableObject {
 		let additionalIDs = Set(additionalScreens.compactMap(\.uuid))
 
 		for id in Array(secondarySurfaces.keys) where !additionalIDs.contains(id) {
-			secondarySurfaces.removeValue(forKey: id)?.window.close()
+			let removed = secondarySurfaces.removeValue(forKey: id)
+			removed?.controller.cancelRetry()
+			removed?.window.close()
 		}
 
 		for screen in additionalScreens {
@@ -244,6 +253,10 @@ final class AppState: ObservableObject {
 			return
 		}
 
+		sharedSpan = layout == .span && !isSpanSplitAcrossWindows
+		var pages = secondarySurfaces.mapValues(\.controller)
+		if let primaryDisplayID { pages[primaryDisplayID] = webViewController }
+		activePages = pages
 		loadUserURL(force: false)
 		for window in wallpaperWindows where !window.isVisible {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])

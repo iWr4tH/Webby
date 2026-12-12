@@ -2,7 +2,41 @@ import Cocoa
 @preconcurrency import Combine
 import WebKit
 
-final class WebViewController: NSViewController {
+final class WebViewController: NSViewController, ObservableObject {
+	@Published private(set) var health = "Loading…"
+	private var retry: Task<Void, Never>?
+	private var attempt = 0
+
+	func cancelRetry() {
+		retry?.cancel()
+		retry = nil
+	}
+
+	func reloadWallpaper() {
+		if let requestedURL { loadURL(requestedURL) }
+	}
+
+	private func failed(_ error: Error?, status: Int = 0) {
+		guard let url = requestedURL, url.scheme == "https" || url.scheme == "http",
+			WebbyCanRetry(error as NSError?, status), AppState.shared.isEnabled, !AppState.shared.isBrowsingMode else {
+			health = "Failed"
+			return
+		}
+		cancelRetry()
+		let seconds = WebbyRetrySeconds(attempt)
+		attempt += 1
+		health = "Retrying in \(seconds)s"
+		retry = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(seconds))
+			guard !Task.isCancelled, let self else { return }
+			guard !AppState.shared.isBrowsingMode else {
+				health = "Failed"
+				return
+			}
+			loadURL(url, retrying: true)
+		}
+	}
+
 	private var popupWindow: NSWindow?
 	private let didLoadSubject = PassthroughSubject<Result<Void, Error>, Never>()
 	private var currentDownloadFile: URL?
@@ -88,6 +122,8 @@ final class WebViewController: NSViewController {
 	}
 
 	func recreateWebView() {
+		cancelRetry()
+		webView.navigationDelegate = nil
 		requestedURL = nil
 		webView = createWebView()
 		view = webView
@@ -108,7 +144,10 @@ final class WebViewController: NSViewController {
 	}
 
 	// TODO: When Swift 6 is out, make this async and throw instead of using `onLoaded` handler.
-	func loadURL(_ url: URL) {
+	func loadURL(_ url: URL, retrying: Bool = false) {
+		cancelRetry()
+		if !retrying { attempt = 0 }
+		health = website == nil ? "No website" : "Loading…"
 		requestedURL = url
 		response = nil
 		guard !url.isFileURL else {
@@ -133,6 +172,7 @@ final class WebViewController: NSViewController {
 				return
 			}
 
+			failed(error)
 			didLoadSubject.send(.failure(error))
 			return
 		}
@@ -184,7 +224,22 @@ extension WebViewController: WKNavigationDelegate {
 		return navigationResponse.canShowMIMEType ? .allow : .download
 	}
 
+	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+		guard webView === self.webView else { return }
+		cancelRetry()
+		response = nil
+		if website != nil { health = "Loading…" }
+	}
+
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+		guard webView === self.webView else { return }
+		if let status = response?.statusCode, status >= 400 {
+			failed(nil, status: status)
+			return
+		}
+		cancelRetry()
+		attempt = 0
+		health = website == nil ? "No website" : "Loaded"
 		webView.applyStandaloneImageLayout(wallpaperLayout, mimeType: response?.mimeType)
 
 		if webView === self.webView, let zoom = self.webView.zoomLevelDefaultsValue {
@@ -195,10 +250,12 @@ extension WebViewController: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+		guard webView === self.webView else { return }
 		internalOnLoaded(error)
 	}
 
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+		guard webView === self.webView else { return }
 		internalOnLoaded(error)
 	}
 

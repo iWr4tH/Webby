@@ -12,6 +12,7 @@ extension AppState {
 			.sink { [self] result in
 				switch result {
 				case .success:
+					webViewError = nil
 					statusItemButton.toolTip = webViewController.website?.tooltip
 				case .failure(let error):
 					webViewError = error

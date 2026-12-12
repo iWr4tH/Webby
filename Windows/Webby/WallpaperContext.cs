@@ -168,11 +168,15 @@ sealed class WallpaperContext : ApplicationContext
         settings.SetStatus(savedDisplayMissing ? "Using the primary display until a selected display reconnects." : "Wallpaper is on.");
         try
         {
-            foreach (Surface surface in plan)
+            for (int index = 0; index < plan.Length; index++)
             {
+                Surface surface = plan[index];
                 var page = new BrowserSurface(target);
                 pages.Add(page);
                 page.Place(surface);
+                string name = current.Layout == WallpaperLayout.Span ? "All spanned displays"
+                    : $"Display {Array.IndexOf(connected, selected[index]) + 1}";
+                settings.AddPage(name, page);
                 _ = page.BrowseAsync(size => Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
                     current.Layout, environment, settings.SetStatus);
             }
@@ -186,6 +190,7 @@ sealed class WallpaperContext : ApplicationContext
 
     private void ClearWallpaper()
     {
+        settings.ClearPages();
         foreach (BrowserSurface page in pages) page.Dispose();
         pages.Clear();
         target = null;

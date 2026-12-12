@@ -36,7 +36,13 @@ When the displays use the same scale and **Displays have separate Spaces** is of
 
 Webby remembers the checked displays when they disconnect. If none are available, the primary display is used until a checked display reconnects.
 
+In **Wallpaper**, each active page shows its loading status. Choose **Reload** beside a display to refresh just that page. **Reload Span** refreshes all displays sharing one page. Webby leaves interactive browsing sessions alone during an outage.
+
+If the connection drops or the server returns a temporary gateway or availability error (502–504), Webby retries the affected wallpaper or screen saver page after 10 seconds, then 30 seconds, then once a minute until it loads.
+
 ## Screen saver
+
+**Span requires a main website.** Individual display addresses stay saved for when you turn Span off.
 
 1. In **Settings → Screen Saver**, click **Install Screen Saver…** (or open **Webby.saver**) to add it for your account.
 2. Click **Open Screen Saver Settings…** and select **Webby**. macOS can use a different saver on each display and Space, so select Webby on each display if needed.

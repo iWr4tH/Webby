@@ -12,6 +12,18 @@
 - (void)loadWebsite { self.loads++; }
 @end
 
+@interface TestPage : WKWebView
+@property NSInteger requests;
+@end
+
+@implementation TestPage
+- (WKNavigation *)loadRequest:(NSURLRequest *)request {
+	assert([request.URL.host isEqualToString:@"example.org"]);
+	self.requests++;
+	return nil;
+}
+@end
+
 int main(void) {
 	@autoreleasepool {
 		[NSApplication sharedApplication];
@@ -38,6 +50,34 @@ int main(void) {
 			[view receiveSettings:settings];
 			assert(view.loads == before + 3);
 		}
+
+		assert(WebbyMissingSpanAddress(YES, @"  "));
+		assert(!WebbyMissingSpanAddress(NO, @""));
+		assert(!WebbyMissingSpanAddress(YES, @"https://example.org/"));
+		assert(WebbyCanRetry(nil, 502) && WebbyCanRetry(nil, 503) && WebbyCanRetry(nil, 504));
+		assert(!WebbyCanRetry(nil, 401) && !WebbyCanRetry(nil, 404));
+		assert(!WebbyCanRetry([NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorServerCertificateUntrusted userInfo:nil], 0));
+		assert(WebbyRetrySeconds(0) == 10 && WebbyRetrySeconds(1) == 30 && WebbyRetrySeconds(30) == 60);
+
+		[view startAnimation];
+		TestPage *page = [[TestPage alloc] initWithFrame:frame configuration:[WKWebViewConfiguration new]];
+		view.webView = page;
+		view.requestedWebsite = [NSURL URLWithString:@"https://example.org/"];
+		NSError *offline = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil];
+		[view webView:page didFailProvisionalNavigation:nil withError:offline];
+		NSTimer *first = view.retryTimer;
+		assert(first.valid && view.retryAttempt == 1);
+		[view webView:page didFailNavigation:nil withError:offline];
+		assert(view.retryTimer == first);
+		[first fire];
+		assert(page.requests == 1 && !view.retryTimer);
+		[view webView:page didFailNavigation:nil withError:offline];
+		NSTimer *second = view.retryTimer;
+		assert(second.valid && view.retryAttempt == 2);
+		[view screenSaverWillStop:nil];
+		[second fire];
+		assert(!second.valid && !view.retryTimer && page.requests == 1);
+		[view stopAnimation];
 
 		// Simulate rapid saves, a backwards clock adjustment, then normal time.
 		double now = 1800000000;
