@@ -10,10 +10,39 @@ sealed class BrowserSurface : Form
     private readonly bool saver;
     private CoreWebView2Controller? controller;
     private Action? updateAddress;
+    private readonly PageRecovery recovery = new();
+    private readonly System.Windows.Forms.Timer retry = new();
+    private Uri? requestedAddress;
+    private ulong navigation;
+    internal string Health { get; private set; } = "Loading…";
+    internal bool CanReload => requestedAddress is not null && !IsDisposed;
+
+    internal void ReloadPage()
+    {
+        recovery.Reset();
+        Navigate();
+    }
+
+    private void Navigate()
+    {
+        if (IsDisposed || controller is null || requestedAddress is null) return;
+        retry.Stop();
+        try
+        {
+            Health = "Loading…";
+            controller.CoreWebView2.Navigate(requestedAddress.AbsoluteUri);
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Health = "Failed";
+        }
+    }
+
     private string message = "Loading website…";
 
     internal BrowserSurface(DesktopTarget? desktop = null, nint preview = 0, bool saver = false)
     {
+        retry.Tick += (_, _) => Navigate();
         this.desktop = desktop;
         parent = desktop?.Parent ?? preview;
         this.saver = saver;
@@ -129,19 +158,39 @@ sealed class BrowserSurface : Form
             view.NewWindowRequested += (_, args) => args.Handled = true;
             view.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
             view.DownloadStarting += (_, args) => { args.Cancel = true; args.Handled = true; };
-            view.NavigationStarting += (_, args) => args.Cancel = Website.TryAddress(args.Uri) is null;
+            view.NavigationStarting += (_, args) =>
+            {
+                args.Cancel = Website.TryAddress(args.Uri) is null;
+                if (IsDisposed || args.Cancel) return;
+                navigation = args.NavigationId;
+                retry.Stop();
+                Health = "Loading…";
+            };
             view.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
             view.ProcessFailed += (_, _) => ShowStatus("The browser stopped. Reload Webby to try again.");
             view.NavigationCompleted += async (_, args) =>
             {
-                if (IsDisposed) return;
-                if (!args.IsSuccess)
+                if (IsDisposed || args.NavigationId != navigation ||
+                    args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+                if (!args.IsSuccess || args.HttpStatusCode >= 400)
                 {
-                    if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                        ShowStatus("Webby couldn’t load this website.");
+                    bool disconnected = args.WebErrorStatus is CoreWebView2WebErrorStatus.ServerUnreachable
+                        or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ConnectionAborted
+                        or CoreWebView2WebErrorStatus.ConnectionReset or CoreWebView2WebErrorStatus.Disconnected
+                        or CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.HostNameNotResolved;
+                    int seconds = recovery.NextDelay(args.HttpStatusCode, disconnected);
+                    ShowStatus("Webby couldn’t load this website.");
+                    if (seconds > 0)
+                    {
+                        Health = $"Retrying in {seconds}s";
+                        retry.Interval = seconds * 1000;
+                        retry.Start();
+                    }
                     return;
                 }
 
+                recovery.Reset();
+                Health = "Loaded";
                 controller.IsVisible = true;
                 if (layout is WallpaperLayout.Fill or WallpaperLayout.Tile)
                 {
@@ -149,7 +198,6 @@ sealed class BrowserSurface : Form
                     catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
                 }
             };
-            Uri? requestedAddress = null;
             updateAddress = () =>
             {
                 if (IsDisposed) return;
@@ -159,7 +207,7 @@ sealed class BrowserSurface : Form
                 if (address is null || string.Equals(address.AbsoluteUri, requestedAddress?.AbsoluteUri,
                     StringComparison.Ordinal)) return;
                 requestedAddress = address;
-                view.Navigate(address.AbsoluteUri);
+                ReloadPage();
             };
             created.RasterizationScaleChanged += (_, _) => updateAddress?.Invoke();
             updateAddress();
@@ -178,6 +226,9 @@ sealed class BrowserSurface : Form
 
     private void ShowStatus(string status)
     {
+        if (IsDisposed) return;
+        retry.Stop();
+        Health = "Failed";
         message = status;
         if (controller is not null) controller.IsVisible = false;
         Invalidate();
@@ -207,6 +258,7 @@ sealed class BrowserSurface : Form
     {
         if (disposing)
         {
+            retry.Dispose();
             updateAddress = null;
             controller?.Close();
             controller = null;

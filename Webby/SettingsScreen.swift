@@ -340,7 +340,22 @@ private struct HideMenuBarIconSetting: View {
 	}
 }
 
+private struct WallpaperHealth: View {
+	@ObservedObject var controller: WebViewController
+	let shared: Bool
+
+	var body: some View {
+		HStack {
+			Text(controller.health).foregroundStyle(.secondary)
+			Button(shared ? "Reload Span" : "Reload") { controller.reloadWallpaper() }
+				.disabled(controller.website == nil)
+		}
+		.font(.callout)
+	}
+}
+
 private struct WallpaperDisplaySettings: View {
+	@ObservedObject private var app = AppState.shared
 	@ObservedObject private var displayWrapper = Display.observable
 	@Default(.wallpaperDisplayIDs) private var savedDisplayIDs
 	@Default(.wallpaperLayout) private var layout
@@ -394,6 +409,16 @@ private struct WallpaperDisplaySettings: View {
 					.labelsHidden()
 					.frame(maxWidth: 210)
 					.disabled(!selected.contains(display.id))
+				}
+			}
+		}
+
+		ForEach(displays) { display in
+			if let controller = app.activePages[display.id] {
+				HStack {
+					Text(app.sharedSpan ? "All spanned displays" : displayTitle(display, in: displays))
+					Spacer()
+					WallpaperHealth(controller: controller, shared: app.sharedSpan)
 				}
 			}
 		}
@@ -528,6 +553,10 @@ private struct ScreenSaverSettings: View {
 
 	private func save() {
 		let address = website.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !WebbyMissingSpanAddress(span, address) else {
+			message = "Enter a main website for Span."
+			return
+		}
 		guard address.isEmpty || ScreenSaverInstaller.isValidAddress(address) else {
 			message = "Enter a complete website address that starts with http:// or https://."
 			return

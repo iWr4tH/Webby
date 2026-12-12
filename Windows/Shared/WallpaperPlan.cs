@@ -11,6 +11,9 @@ enum WallpaperActivity { Off, Locked, OnBattery, Ready }
 
 static class WallpaperPlan
 {
+    internal static bool HasDisplaySelection(IEnumerable<string> saved) =>
+        saved.Any(id => !string.IsNullOrWhiteSpace(id));
+
     internal static WallpaperActivity Activity(bool enabled, bool locked, bool pauseOnBattery, bool usingBattery)
     {
         if (!enabled) return WallpaperActivity.Off;

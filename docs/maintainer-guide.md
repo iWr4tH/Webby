@@ -97,6 +97,12 @@ For a real Mac saver test, install the built `Webby.saver`, select Webby for eve
 
 On Windows use .NET 10 and the commands in the [Windows guide](../Windows/README.md). Cross-compiling from a Mac verifies the build. Use a Windows desktop to verify Explorer places it behind the desktop icons, resizing and mixed scaling, and all three native screen saver entry points.
 
+### Check page recovery and display settings
+
+- Serve the display fixture on two different local ports. Assign one to each display in Each display mode. Stop one server and reload only that page from Wallpaper (Display status on Windows). Check that the other page stays loaded. Restore the server and verify automatic recovery after 10, 30 or 60 seconds. Confirm manual reload cancels a pending retry and that pausing wallpaper or dismissing the saver stops retries. In single-page Span, one reload covers the shared canvas.
+- In Screen Saver, leave the main address blank with individual sites assigned. Span must block saving, including Mac Options and Windows Preview and Install. Repeat must still accept individual sites. On Windows try applying enabled wallpaper with no selected displays, then verify an offline saved selection still reconnects. Mac already prevents unchecking the last connected selection.
+- The Mac lifecycle test exercises the actual saver retry timer with a stand-in browser, without network requests. Windows shared tests cover the retry schedule and validation. Neither proves live browser recovery or desktop placement.
+
 ## GitHub releases
 
 Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Webby’s **Check for Updates** button reads the public GitHub release list when clicked. It looks for uploaded ZIPs for the current platform and sorts numeric versions, including releases marked as previews. The release tag must be formatted as three numbers, such as `v0.3.0`, and the archive names must match the check on both platforms. Users open the matching download and replace the app and saver. Their settings are stored separately.

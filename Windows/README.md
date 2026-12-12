@@ -26,7 +26,13 @@ Span makes one browser viewport as large as the checked displays’ combined des
 
 Websites in wallpaper mode are muted and mouse clicks go to the desktop. Webby pauses the wallpaper while Windows is locked and reloads it after wake. Check **Deactivate while on battery** to pause it on battery power.
 
+With wallpaper enabled, select at least one display before choosing **Apply**. If all saved displays are disconnected, Webby temporarily uses the primary one. Open **Display status…** on the Wallpaper tab to check each active page. Choose a row to reload just that page. In Span, all displays share a single page.
+
+If the connection drops or the server returns a temporary gateway or availability error (502–504), Webby retries the affected wallpaper or screen saver page after 10 seconds, then 30 seconds, then once a minute until it loads.
+
 ## Screen saver
+
+**Span requires a main website.** Individual display addresses stay saved for when you turn Span off.
 
 1. On the **Screen Saver** tab, enter the screen saver’s website. Check **Span one website across all displays**, or leave it off and use **Websites by display…** for different sites. Click **Save**.
 2. Click **Preview** to try it full screen. Move the mouse or press a key to dismiss it.

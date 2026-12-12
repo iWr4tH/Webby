@@ -1,3 +1,4 @@
+#import "WebbyRecovery.h"
 #import <ScreenSaver/ScreenSaver.h>
 #import <WebKit/WebKit.h>
 #import <os/log.h>
@@ -55,6 +56,10 @@ static os_log_t SaverLog(void) {
 @property(nonatomic) double loadedRevision;
 // The host can keep isAnimating true after sending willstop.
 @property(nonatomic) BOOL dismissed;
+@property(nonatomic) NSInteger retryAttempt;
+@property(nonatomic) NSInteger httpStatus;
+@property(nonatomic, strong) NSTimer *retryTimer;
+@property(nonatomic, strong) NSURL *requestedWebsite;
 @end
 
 @implementation WebbyScreenSaverView
@@ -276,6 +281,10 @@ static os_log_t SaverLog(void) {
 }
 
 - (void)removeWebsite {
+	[self.retryTimer invalidate];
+	self.retryTimer = nil;
+	self.retryAttempt = 0;
+	self.requestedWebsite = nil;
 	self.webView.navigationDelegate = nil;
 	self.webView.UIDelegate = nil;
 	[self.webView stopLoading];
@@ -328,6 +337,7 @@ static os_log_t SaverLog(void) {
 	webView.hidden = YES;
 	[self addSubview:webView positioned:NSWindowBelow relativeTo:self.messageLabel];
 	self.webView = webView;
+	self.requestedWebsite = website;
 	[webView loadRequest:[NSURLRequest requestWithURL:website]];
 }
 
@@ -340,11 +350,26 @@ static os_log_t SaverLog(void) {
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
 	decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
+	if (webView == self.webView && response.isForMainFrame && [response.response isKindOfClass:NSHTTPURLResponse.class]) {
+		self.httpStatus = ((NSHTTPURLResponse *)response.response).statusCode;
+	}
 	decisionHandler(response.canShowMIMEType ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
+}
+
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+	if (webView != self.webView) return;
+	[self.retryTimer invalidate];
+	self.retryTimer = nil;
+	self.httpStatus = 0;
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
 	if (webView == self.webView) {
+		if (WebbyCanRetry(nil, self.httpStatus)) {
+			[self handleFailure:webView error:nil];
+			return;
+		}
+		self.retryAttempt = 0;
 		self.messageLabel.hidden = YES;
 		webView.hidden = NO;
 		NSRect frame = webView.frame;
@@ -360,23 +385,32 @@ static os_log_t SaverLog(void) {
 	}
 }
 
-- (void)showLoadErrorForWebView:(WKWebView *)webView {
-	if (webView == self.webView) {
-		webView.hidden = YES;
-		[self showMessage:@"Webby couldn’t load the screen saver website."];
-	}
+- (void)handleFailure:(WKWebView *)webView error:(NSError *)error {
+	if (webView != self.webView || self.dismissed || self.retryTimer) return;
+	if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
+	webView.hidden = YES;
+	[self showMessage:@"Webby couldn’t load the screen saver website."];
+	if (!WebbyCanRetry(error, self.httpStatus)) return;
+
+	__weak WebbyScreenSaverView *weakSelf = self;
+	self.retryTimer = [NSTimer scheduledTimerWithTimeInterval:WebbyRetrySeconds(self.retryAttempt++) repeats:NO block:^(NSTimer *timer) {
+		WebbyScreenSaverView *view = weakSelf;
+		if (view.retryTimer != timer || view.dismissed || !view.requestedWebsite) return;
+		view.retryTimer = nil;
+		[view.webView loadRequest:[NSURLRequest requestWithURL:view.requestedWebsite]];
+	}];
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-	[self showLoadErrorForWebView:webView];
+	[self handleFailure:webView error:error];
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-	[self showLoadErrorForWebView:webView];
+	[self handleFailure:webView error:error];
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-	[self showLoadErrorForWebView:webView];
+	[self handleFailure:webView error:nil];
 }
 
 - (void)webView:(WKWebView *)webView requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)origin
@@ -497,7 +531,7 @@ static os_log_t SaverLog(void) {
 - (void)saveConfiguration:(id)sender {
 	NSString *value = [self.addressField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 	NSURL *website = WebbySaverURL(value);
-	if (value.length && !website) {
+	if (WebbyMissingSpanAddress(self.spanCheckbox.state == NSControlStateValueOn, value) || (value.length && !website)) {
 		[self showInvalidAddress];
 		return;
 	}

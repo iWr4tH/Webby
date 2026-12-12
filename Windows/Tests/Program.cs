@@ -12,6 +12,8 @@ Display[] displays = [
     new("right", new(2624, -150, 1920, 1080))
 ];
 var selection = WallpaperPlan.Select(displays, ["left", "missing", "right", "left"]);
+Expect(WallpaperPlan.HasDisplaySelection(["offline"]), "A saved disconnected display remains a valid selection.");
+Expect(!WallpaperPlan.HasDisplaySelection([]), "An enabled wallpaper needs at least one selected display.");
 Expect(selection.Select(display => display.Id).SequenceEqual(["left", "right"]), "Selected displays follow saved order without duplicates.");
 Expect(WallpaperPlan.Select(displays, ["missing"]).Single() == displays[0], "A disconnected selection falls back to primary.");
 Expect(WallpaperPlan.Select(displays, []).Single() == displays[0], "The default is primary.");
@@ -42,6 +44,10 @@ Expect(WallpaperPlan.CreateSaver([], span: true).Length == 0, "The full-screen s
 Expect(Website.TryAddress("https://example.org/[[screenWidth]]?h=[[screenHeight]]", new Size(5760, 1080))?.AbsoluteUri ==
     "https://example.org/5760?h=1080", "Viewport dimensions replace the templates.");
 Expect(Website.TryAddress(" https://example.org ")?.Host == "example.org", "A complete website address is accepted.");
+Expect(Website.CanSaveScreenSaver("https://example.org", span: true), "Span accepts a valid main screen saver website.");
+Expect(!Website.CanSaveScreenSaver("", span: true), "Span requires a main screen saver website for save, preview, and install.");
+Expect(Website.CanSaveScreenSaver("", span: false), "Repeat can use per-display screen saver websites without a main website.");
+Expect(!Website.CanSaveScreenSaver("invalid", span: false), "A nonblank invalid screen saver website is rejected.");
 Expect(Website.TryAddress("https://u:p@example.org") is null && Website.TryAddress("file:///index.html") is null, "Embedded credentials and non-web schemes are rejected.");
 var displayWebsites = new Dictionary<string, string> { ["left"] = "https://left.example", ["right"] = "https://right.example", ["bad"] = "file:///x" };
 Expect(Website.ForDisplay("", displayWebsites, normal.DisplayId, new Size(1920, 1080)) is null,
@@ -183,3 +189,13 @@ Expect(ProblemReport.System(new Version(10, 0, 26100, 0), System.Runtime.Interop
 Expect(ProblemReport.AppVersion(new Version(0, 3, 1, 0), System.Runtime.InteropServices.Architecture.Arm64) == "0.3.1 (Windows, ARM64)",
     "The app version names the Windows build's processor.");
 Console.WriteLine("Windows geometry, scaling, preferences, address, problem report, and screen saver argument tests passed.");
+
+var recovery = new PageRecovery();
+Expect(recovery.NextDelay(0, false) == 0, "No retries for cancellations or certificate errors.");
+Expect(recovery.NextDelay(0, true) == 10, "A connection failure starts a short retry.");
+Expect(recovery.NextDelay(502, false) == 30, "Back off for a gateway failure.");
+Expect(recovery.NextDelay(503, false) == 60 && recovery.NextDelay(504, false) == 60, "Bound the interval.");
+Expect(recovery.NextDelay(401, true) == 0 && recovery.NextDelay(404, false) == 0, "Do not retry permanent errors.");
+recovery.Reset();
+Expect(recovery.NextDelay(503, false) == 10, "A new page starts fresh.");
+Console.WriteLine("Page recovery tests passed.");

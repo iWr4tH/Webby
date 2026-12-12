@@ -5,6 +5,12 @@ namespace Webby;
 
 static class Website
 {
+    internal static bool CanSaveScreenSaver(string? input, bool span)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return !span;
+        return TryAddress(input, new Size(100, 100)) is not null;
+    }
+
     internal static Uri? TryAddress(string? input, Size? viewport = null)
     {
         if (string.IsNullOrWhiteSpace(input)) return null;
