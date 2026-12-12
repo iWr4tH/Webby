@@ -4,6 +4,7 @@
 #import "WebbySaverURL.h"
 #import "WebbyDisplayIdentifiers.h"
 #import "WebbySaverSpan.h"
+#import "WebbySaverRevision.h"
 
 static NSString *const WebsiteKey = @"websiteURL";
 static NSString *const SpanKey = @"spanDisplays";
@@ -52,6 +53,8 @@ static os_log_t SaverLog(void) {
 @property(nonatomic) BOOL spanEnabled;
 @property(nonatomic, copy) NSSet<NSString *> *selectedDisplayIDs;
 @property(nonatomic) double loadedRevision;
+// The host can keep isAnimating true after sending willstop.
+@property(nonatomic) BOOL dismissed;
 @end
 
 @implementation WebbyScreenSaverView
@@ -97,10 +100,12 @@ static os_log_t SaverLog(void) {
 
 - (void)screenSaverWillStop:(NSNotification *)notification {
 	os_log(SaverLog(), "Screen saver will stop");
+	self.dismissed = YES;
 	[self removeWebsite];
 }
 
 - (void)screenSaverDidStart:(NSNotification *)notification {
+	self.dismissed = NO;
 	if (self.window && !self.webView) {
 		[self loadWebsite];
 	}
@@ -182,7 +187,7 @@ static os_log_t SaverLog(void) {
 	}
 
 	// Several saver views share one process and one set of preferences, so each view tracks what it loaded.
-	if (revision > self.loadedRevision && self.window && (self.webView || self.isAnimating)) {
+	if (!self.dismissed && revision > self.loadedRevision && self.window && (self.webView || self.isAnimating)) {
 		[self loadWebsite];
 	}
 }
@@ -250,6 +255,7 @@ static os_log_t SaverLog(void) {
 }
 
 - (void)startAnimation {
+	self.dismissed = NO;
 	[super startAnimation];
 	if (!self.webView) {
 		[self loadWebsite];
@@ -257,6 +263,7 @@ static os_log_t SaverLog(void) {
 }
 
 - (void)stopAnimation {
+	self.dismissed = YES;
 	[self removeWebsite];
 	[super stopAnimation];
 }
@@ -512,7 +519,8 @@ static os_log_t SaverLog(void) {
 	[preferences setObject:assigned forKey:DisplayWebsitesKey];
 	[preferences setObject:website.absoluteString ?: @"" forKey:WebsiteKey];
 	[preferences setBool:span forKey:SpanKey];
-	[preferences setDouble:NSDate.date.timeIntervalSince1970 forKey:RevisionKey];
+	double revision = WebbyNextRevision([preferences doubleForKey:RevisionKey], NSDate.date.timeIntervalSince1970);
+	[preferences setDouble:revision forKey:RevisionKey];
 	if (!preferences || ![preferences synchronize]) {
 		NSAlert *alert = [NSAlert new];
 		alert.messageText = @"Webby couldn’t save the website address.";
@@ -523,7 +531,7 @@ static os_log_t SaverLog(void) {
 	[self closeConfigurationWithResponse:NSModalResponseOK];
 	[self publishSettings];
 
-	if (self.isAnimating || self.isPreview) {
+	if (!self.dismissed && (self.isAnimating || self.isPreview)) {
 		[self loadWebsite];
 	}
 }

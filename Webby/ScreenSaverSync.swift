@@ -74,7 +74,7 @@ final class ScreenSaverSync: ObservableObject {
 		Defaults[.saverWebsite] = website
 		Defaults[.saverSpan] = span
 		Defaults[.saverDisplayWebsites] = displayWebsites
-		Defaults[.saverSettingsRevision] = max(Date().timeIntervalSince1970, Defaults[.saverSettingsRevision] + 1)
+		Defaults[.saverSettingsRevision] = WebbyNextRevision(Defaults[.saverSettingsRevision], Date().timeIntervalSince1970)
 		publish()
 	}
 

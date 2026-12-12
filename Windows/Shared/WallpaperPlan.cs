@@ -38,7 +38,7 @@ static class WallpaperPlan
         if (layout != WallpaperLayout.Span)
         {
             var used = layout == WallpaperLayout.Normal ? displays.Take(1) : displays;
-            return used.Select(display => new Surface(display.Bounds, [], display.Id)).ToArray();
+            return used.Select(display => new Surface(display.Bounds, [], layout == WallpaperLayout.Normal ? null : display.Id)).ToArray();
         }
 
         Rectangle bounds = displays.Select(display => display.Bounds).Aggregate(Rectangle.Union);
@@ -46,5 +46,18 @@ static class WallpaperPlan
             display.Bounds.Left - bounds.Left, display.Bounds.Top - bounds.Top,
             display.Bounds.Width, display.Bounds.Height)).ToArray();
         return [new Surface(bounds, clip)];
+    }
+
+    internal static bool CanOmitMainWebsite(Display[] available, IEnumerable<string> saved,
+        WallpaperLayout layout, IReadOnlyDictionary<string, string>? assignments)
+    {
+        if (layout is not (WallpaperLayout.Repeat or WallpaperLayout.Fill or WallpaperLayout.Tile)) return false;
+
+        // Keep saved displays covered on reconnect, plus the primary fallback when all are offline.
+        string[] ids = saved.ToArray();
+        var required = ids.Concat(Select(available, ids).Select(display => display.Id))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return required.Length > 0 && required.All(id =>
+            Website.ForDisplay(null, assignments, id, new Size(100, 100)) is not null);
     }
 }

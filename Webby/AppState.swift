@@ -273,9 +273,7 @@ final class AppState: ObservableObject {
 		let assignments = Defaults[.wallpaperWebsiteIDs]
 		func website(for id: UUID?) -> Website? {
 			if
-				Defaults[.wallpaperLayout] != .span,
-				let id,
-				let assignedID = assignments[id.uuidString],
+				let assignedID = Defaults[.wallpaperLayout].assignedWebsiteID(for: id, assignments: assignments),
 				let assigned = websites.all.first(where: { $0.id == assignedID })
 			{
 				return assigned

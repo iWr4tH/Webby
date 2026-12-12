@@ -20,7 +20,7 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 
 ## Website assignments and icons
 
-Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. In Repeat, each selected display uses its assigned site or the default. Span uses the default and preserves the assignments for when the user switches back. A missing assignment or removed saved website falls back to the default.
+Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. One display and Span always use the main website and preserve assignments for later. In Repeat, each selected display uses its assigned site or the default. A missing assignment or removed saved website falls back to the default.
 
 The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
 
@@ -66,6 +66,14 @@ swiftc -parse-as-library Webby/WallpaperGeometry.swift Tests/WallpaperGeometryTe
   -o /tmp/webby-geometry-tests
 /tmp/webby-geometry-tests
 
+swiftc Webby/WallpaperLayout.swift Tests/WallpaperLayoutTests.swift -o /tmp/webby-layout-tests
+/tmp/webby-layout-tests
+
+xcrun clang -fobjc-arc Tests/SaverLifecycleTests.m ScreenSaver/WebbySaverURL.m \
+  ScreenSaver/WebbySaverSpan.m ScreenSaver/WebbyDisplayIdentifiers.m \
+  -framework ScreenSaver -framework WebKit -framework Cocoa -framework QuartzCore -o /tmp/webby-lifecycle-tests
+/tmp/webby-lifecycle-tests
+
 xcrun clang -fobjc-arc Tests/SaverURLTests.m ScreenSaver/WebbySaverURL.m \
   -framework Foundation -o /tmp/webby-saver-url-tests
 /tmp/webby-saver-url-tests
@@ -80,6 +88,8 @@ swiftc Webby/UpdateCheck.swift Tests/UpdateCheckTests.swift -o /tmp/webby-update
 swiftc Webby/ProblemReport.swift Tests/ProblemReportTests.swift -o /tmp/webby-problem-report-tests
 /tmp/webby-problem-report-tests
 ```
+
+The lifecycle test simulates dismissal, settings delivery and restart in an off-screen window. It also checks rapid saves with a stalled or backwards clock. Run it in a logged-in Mac session.
 
 Use the [display test and compatibility record](compatibility.md) for repeatable browser checks and hardware results.
 

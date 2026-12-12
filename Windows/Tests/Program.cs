@@ -16,7 +16,9 @@ Expect(selection.Select(display => display.Id).SequenceEqual(["left", "right"]),
 Expect(WallpaperPlan.Select(displays, ["missing"]).Single() == displays[0], "A disconnected selection falls back to primary.");
 Expect(WallpaperPlan.Select(displays, []).Single() == displays[0], "The default is primary.");
 Expect(WallpaperPlan.Select([], ["left"]).Length == 0, "A desktop without displays has no surfaces.");
-Expect(WallpaperPlan.Create(selection, WallpaperLayout.Normal).Single().Bounds == displays[1].Bounds, "Normal uses the first selected screen.");
+var normal = WallpaperPlan.Create(selection, WallpaperLayout.Normal).Single();
+Expect(normal.Bounds == displays[1].Bounds, "Normal uses the first selected screen.");
+Expect(normal.DisplayId is null, "Normal ignores display-specific website assignments.");
 
 foreach (var layout in new[] { WallpaperLayout.Repeat, WallpaperLayout.Fill, WallpaperLayout.Tile })
     Expect(WallpaperPlan.Create(selection, layout).Length == 2, $"{layout} uses one surface per selected screen.");
@@ -42,10 +44,42 @@ Expect(Website.TryAddress("https://example.org/[[screenWidth]]?h=[[screenHeight]
 Expect(Website.TryAddress(" https://example.org ")?.Host == "example.org", "A complete website address is accepted.");
 Expect(Website.TryAddress("https://u:p@example.org") is null && Website.TryAddress("file:///index.html") is null, "Embedded credentials and non-web schemes are rejected.");
 var displayWebsites = new Dictionary<string, string> { ["left"] = "https://left.example", ["right"] = "https://right.example", ["bad"] = "file:///x" };
+Expect(Website.ForDisplay("", displayWebsites, normal.DisplayId, new Size(1920, 1080)) is null,
+    "Normal does not use a display assignment when the main website is blank.");
 Expect(Website.ForDisplay("https://shared.example", displayWebsites, "LEFT", new Size(1920, 1080))?.Host == "left.example", "A display uses its assigned website.");
 Expect(Website.ForDisplay("https://shared.example", displayWebsites, "right", new Size(1920, 1080))?.Host == "right.example", "Two displays can use different websites.");
 Expect(Website.ForDisplay("https://shared.example", displayWebsites, null, new Size(5760, 1080))?.Host == "shared.example", "Span uses the shared website.");
 Expect(Website.ForDisplay("https://shared.example", displayWebsites, "bad", Size.Empty)?.Host == "shared.example", "An invalid display override falls back.");
+var assignmentOnly = new Dictionary<string, string>
+{
+    ["left"] = "https://left.example", ["right"] = "https://right.example", ["primary"] = "https://primary.example",
+    ["offline"] = "https://offline.example"
+};
+foreach (var layout in new[] { WallpaperLayout.Repeat, WallpaperLayout.Fill, WallpaperLayout.Tile })
+{
+    Expect(WallpaperPlan.CanOmitMainWebsite(displays, ["left", "right"], layout, assignmentOnly),
+        $"{layout} accepts a valid assigned site for every selected display without a main website.");
+    Expect(!WallpaperPlan.CanOmitMainWebsite(displays, ["left", "right"], layout,
+        new Dictionary<string, string> { ["left"] = "https://left.example" }),
+        $"{layout} rejects a missing selected-display assignment.");
+    Expect(WallpaperPlan.CanOmitMainWebsite(displays, ["left", "offline"], layout, assignmentOnly),
+        $"{layout} accepts assignments for disconnected saved displays.");
+    Expect(!WallpaperPlan.CanOmitMainWebsite(displays, ["left", "offline"], layout,
+        new Dictionary<string, string> { ["left"] = "https://left.example" }),
+        $"{layout} rejects a missing disconnected-display assignment.");
+    Expect(WallpaperPlan.CanOmitMainWebsite(displays, [], layout, assignmentOnly),
+        $"{layout} validates the primary display when the selection falls back.");
+    Expect(!WallpaperPlan.CanOmitMainWebsite(displays, [], layout,
+        new Dictionary<string, string> { ["left"] = "https://left.example" }),
+        $"{layout} rejects missing coverage of the fallback primary display.");
+}
+Expect(!WallpaperPlan.CanOmitMainWebsite(displays, ["left"], WallpaperLayout.Normal, assignmentOnly),
+    "Normal rejects assignment-only settings.");
+Expect(!WallpaperPlan.CanOmitMainWebsite(displays, ["left"], WallpaperLayout.Span, assignmentOnly),
+    "Span rejects assignment-only settings.");
+Expect(!WallpaperPlan.CanOmitMainWebsite(displays, ["left", "right"], WallpaperLayout.Repeat,
+    new Dictionary<string, string> { ["left"] = "https://left.example", ["right"] = "file:///invalid" }),
+    "Invalid assigned addresses do not count as website coverage.");
 Expect(Launch.Parse([], false).Mode == RunMode.Settings && Launch.Parse([], true).Mode == RunMode.ConfigureSaver, "The executable and saver have different startup defaults.");
 Expect(Launch.Parse(["/S"], true).Mode == RunMode.RunSaver, "Windows can start the saver.");
 Expect(Launch.Parse(["/p", "42"], true) == new Launch(RunMode.PreviewSaver, 42), "The preview can use the provided window.");
