@@ -18,6 +18,8 @@ Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tr
 | Image: fill each display | A direct image URL fills each checked display and crops as needed. |
 | Image: tile on each display | A direct image URL repeats at its original size on each checked display. |
 
+One display and Span use the main website and keep your display assignments for later. In the other layouts, you can leave the main website blank if every selected display has a website, including disconnected displays and any primary display currently used as a fallback.
+
 **Identify Displays** shows each display’s number on its screen for three seconds. Display 1 is the main display.
 
 Span makes one browser viewport as large as the checked displays’ combined desktop rectangle, with gaps clipped out. Three side-by-side 1080p displays give the site a 5760 × 1080 viewport. Span keeps one CSS pixel per desktop pixel across the canvas, so pages look smaller on a display scaled above 100%. Other layouts and the screen saver preview use Windows display scaling. If the website needs its viewport dimensions in the URL, use `[[screenWidth]]` and `[[screenHeight]]`.

@@ -13,6 +13,7 @@
 		A1B2C3D40000000000000171 /* WebbyDisplayIdentifiers.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */; };
 		A1B2C3D40000000000000113 /* WebbySaverSpan.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000108 /* WebbySaverSpan.m */; };
 		A1B2C3D40000000000000012 /* WallpaperLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000002 /* WallpaperLayout.swift */; };
+		EE712C540000000000000012 /* WallpaperScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE712C540000000000000002 /* WallpaperScreens.swift */; };
 		A1B2C3D40000000000000011 /* WallpaperGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000001 /* WallpaperGeometry.swift */; };
 		E30FD88923C4515200C716E9 /* SSWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30FD88823C4515200C716E9 /* SSWebView.swift */; };
 		E32421342384E9D700D28A91 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E32421332384E9D700D28A91 /* AppState.swift */; };
@@ -99,6 +100,7 @@
 		A1B2C3D40000000000000109 /* WebbySaverSpan.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebbySaverSpan.h; sourceTree = "<group>"; };
 		A1B2C3D40000000000000180 /* ScreenSaverSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverSync.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000002 /* WallpaperLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperLayout.swift; sourceTree = "<group>"; };
+		EE712C540000000000000002 /* WallpaperScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperScreens.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000001 /* WallpaperGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperGeometry.swift; sourceTree = "<group>"; };
 		E30FD88823C4515200C716E9 /* SSWebView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = SSWebView.swift; sourceTree = "<group>"; usesTabs = 1; };
 		E32421302384E9D700D28A91 /* Webby.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Webby.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -205,6 +207,7 @@
 				E3FAF814264333D300CF7963 /* Website.swift */,
 				A1B2C3D40000000000000001 /* WallpaperGeometry.swift */,
 				A1B2C3D40000000000000002 /* WallpaperLayout.swift */,
+				EE712C540000000000000002 /* WallpaperScreens.swift */,
 				A1B2C3D40000000000000180 /* ScreenSaverSync.swift */,
 				E32421462384EB4E00D28A91 /* DesktopWindow.swift */,
 				E30FD88823C4515200C716E9 /* SSWebView.swift */,
@@ -416,6 +419,7 @@
 				E32421342384E9D700D28A91 /* AppState.swift in Sources */,
 				A1B2C3D40000000000000011 /* WallpaperGeometry.swift in Sources */,
 				A1B2C3D40000000000000012 /* WallpaperLayout.swift in Sources */,
+				EE712C540000000000000012 /* WallpaperScreens.swift in Sources */,
 				A1B2C3D40000000000000181 /* ScreenSaverSync.swift in Sources */,
 				A1B2C3D40000000000000170 /* WebbyDisplayIdentifiers.m in Sources */,
 				E32421472384EB4E00D28A91 /* DesktopWindow.swift in Sources */,
@@ -622,7 +626,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ca.iwr4th.Webby;
-				SWIFT_OBJC_BRIDGING_HEADER = ScreenSaver/WebbyDisplayIdentifiers.h;
+				SWIFT_OBJC_BRIDGING_HEADER = Webby/BridgingHeader.h;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
@@ -654,7 +658,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ca.iwr4th.Webby;
-				SWIFT_OBJC_BRIDGING_HEADER = ScreenSaver/WebbyDisplayIdentifiers.h;
+				SWIFT_OBJC_BRIDGING_HEADER = Webby/BridgingHeader.h;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Release;

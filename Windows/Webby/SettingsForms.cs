@@ -224,8 +224,7 @@ sealed class SettingsForm : Form
     {
         string value = address.Text.Trim();
         var selectedLayout = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
-        bool needsDefault = enabled.Checked && (selectedLayout == WallpaperLayout.Span || pendingDisplayWebsites?.Count is not > 0);
-        if ((needsDefault || value.Length > 0) && Website.TryAddress(value, new Size(100, 100)) is null)
+        if (value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
         {
             SetStatus("Enter a complete website address that starts with http:// or https://.");
             address.Focus();
@@ -236,6 +235,15 @@ sealed class SettingsForm : Form
         var ids = stored.Displays.Where(id => !available.Contains(id) || checkedIds.Contains(id))
             .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (enabled.Checked && value.Length == 0
+            && !WallpaperPlan.CanOmitMainWebsite(connected, ids, selectedLayout, pendingDisplayWebsites))
+        {
+            SetStatus(selectedLayout is WallpaperLayout.Normal or WallpaperLayout.Span
+                ? "Enter a main website for this layout."
+                : "Enter a main website or assign a website to every selected display, including disconnected displays.");
+            address.Focus();
+            return;
+        }
         SaveWallpaper(stored with
         {
             Address = value,
