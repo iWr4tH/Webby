@@ -27,4 +27,4 @@ Webby has native macOS and Windows editions. This file applies throughout the re
 
 ## Where the owner's AI rules live
 
-- The repository owner keeps his AI rules and decisions in a separate private AI workflow repository. Agents working for him read its `DECISIONS.md` before advising on or changing AI tools, models, bots or routines, and save notes about how AI is used there, not here.
+- The repository owner keeps his AI rules and decisions in a separate private AI workflow repository. Agents working for him read its `AGENTS.md` before advising on or changing AI tools, models, bots or routines, and save notes about how AI is used there, not here.
