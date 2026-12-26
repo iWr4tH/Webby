@@ -46,17 +46,19 @@ float3 terrain(float2 p,float t) {
         float2 q=float2(x,z);
         float h=mountain(q);
         if(h<y)continue;
-        for(int k=0;k<4;k++){
+        for(int k=0;k<6;k++){
             q.y-=.008*exp2(-float(k+1))*(mountain(q)>y?1.:-1.);
         }
-        float d=.0014;
+        float d=.00088;
         float2 dx=float2(d,0);
         float3 norm=normalize(float3(mountain(q-dx)-mountain(q+dx),d*2.,mountain(q-dx.yx)-mountain(q+dx.yx)));
         float light=max(0.,dot(norm,normalize(float3(-.86,.54,.1))));
         float snow=smoothstep(.32,.85,norm.y+fb(q*26.)*.7 + (y-.085)*3.2);
         float3 col=mix(float3(.029,.072,.139),float3(.14,.275,.39),light);
         col+=snow*mix(float3(.12,.20,.30),float3(.51,.65,.725),light);
-        col*=.87+.13*noise(q*950.);
+        // Keep rock strata fixed to the slope, including in reflections.
+        float strata=noise(q*float2(380.,160.)+y*220.);
+        col*=.72+.23*strata+.18*noise(q*950.);
         float fog=saturate(.12+max(0.,z)*.62+.45*exp(-y*48.));
         land=mix(col,air,fog);
         break;
@@ -75,10 +77,10 @@ float3 sky(float2 p,float t) {
         float cell=22.+float(k*k)*25.;
         float2 id=floor(p*cell);
         float2 d=(fract(p*cell)-.18-.64*float2(rand2(id+11.),rand2(id-3.)))/cell;
-        float r=length(d)*1230.;
+        float r=length(d)*1550.;
         float h=rand2(id+82.);
         float a=pow(h,12.)*(1.-float(k)*.28);
-        a*=.88+.12*sin(t*(2.+floor(4.*h))+id.x*12.);
+        a*=1.2*(.88+.12*sin(t*(2.+floor(4.*h))+id.x*12.));
         c+=mix(float3(.53,.77,1.),float3(1.,.9,.70),rand2(id-7.))*a*(exp(-r*r*.87)+.12*exp(-r*.44))*smoothstep(.05,.31,y);
     }
     float3 glow=0.;
@@ -99,7 +101,8 @@ float3 sky(float2 p,float t) {
         float curtain=smoothstep(-.047,.022,h)*exp(-max(0.,h)*(8.+l*3.));
         float bands=fb(float2(u*15.+wave*3.,2.*l)+move*.57,6);
         float fine=noise(float2(u*330.+wave*41.+.5*move.y,2.1+move.x));
-        float intensity=(.5+.78*bands+.13*fine)*(.62+.38*sin(u*6.+l*3.4+move.x*.66));
+        float rays=noise(float2(u*620.+wave*76.+move.y,l+move.x));
+        float intensity=(.39+.78*bands+.24*fine+.11*rays)*(.62+.38*sin(u*6.+l*3.4+move.x*.66));
         float3 hue=mix(float3(.036,1.03,.64),float3(.018,.61,.98),smoothstep(-.55,.55,u+wave));
         hue=mix(hue,mix(float3(.09,.57,1.),float3(.044,1.,.58),.5+.5*sin(x*5.+l)),edge*.9);
         hue=mix(hue,float3(.55,.14,1.01),smoothstep(.035,.225,h));

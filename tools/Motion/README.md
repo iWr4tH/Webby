@@ -11,31 +11,8 @@ Northern Fjord uses a terrain height field, layered aurora, starlight and ripple
 
 The wide camera reveals additional scenery on both sides. Keep the main subject within the center 6000 × 1440 area to protect both the 6000 × 1800 and triple-QHD crops. Check the full 20 seconds. Use square pixels and a centered aspect-fill crop. Keep motion visible across all three monitors. No dividers belong in the videos.
 
-**Mac, zsh, from the repository root** — generate a fresh set in a temporary directory using Swift, Metal and FFmpeg with libx264. The HD assets originally shipped with the first scene revision. Rebuilding from the current shader can yield slight differences.
+Run `zsh tools/Motion/render.zsh` from the repository root on Mac with Swift, Metal and FFmpeg with libx264. The script prints a temporary output directory and checks the silent H.264 streams. Review the loops before copying the MP4 and JPEG files into Motion.
 
-~~~sh
-set -eo pipefail
-out=$(mktemp -d)
-swiftc -O tools/Motion/renderer.swift -o "$out/renderer"
-for scene in Fjord Orbit; do
-  for spec in '2560 1440 1920 1080 16 HD' '3840 2160 3840 2160 20 UHD' '7680 1800 7680 1800 20 Wide'; do
-    read -r w h x y crf suffix <<< "$spec"
-    if [[ "$suffix" = HD ]]; then suffix=""; fi
-    "$out/renderer" "tools/Motion/$scene.metal" "$w" "$h" 480 480 0 |
-      ffmpeg -v error -f rawvideo -pix_fmt rgba -s "$w"x"$h" -framerate 24 -i - \
-        -an -vf "scale=$x:$y:flags=lanczos:out_color_matrix=bt709,format=yuv420p" \
-        -c:v libx264 -preset fast -crf "$crf" -color_primaries bt709 -color_trc bt709 \
-        -colorspace bt709 -movflags +faststart "$out/$scene$suffix.mp4"
-  done
-  ffmpeg -v error -i "$out/$scene"Wide.mp4 -vf scale=3840:900:flags=lanczos \
-    -c:v libx264 -preset fast -crf 19 -movflags +faststart "$out/$scene"Compact.mp4
-  ffmpeg -v error -i "$out/$scene.mp4" -frames:v 1 -vf scale=720:405 -q:v 2 "$out/$scene.jpg"
-  ffmpeg -v error -i "$out/$scene"Compact.mp4 -frames:v 1 -vf scale=1536:360 -q:v 2 "$out/$scene"Compact.jpg
-done
-mv "$out/FjordWide.mp4" "$out/FjordMaster.mp4"
-ffmpeg -v error -i "$out/FjordMaster.mp4" -an -c:v libx264 -preset medium -crf 21 \
-  -maxrate 34M -bufsize 34M -movflags +faststart "$out/FjordWide.mp4"
-echo "$out"
-~~~
+Each size gets a direct render. Orbital Dawn adds fine ridges that follow the moving dust and relief on the moons. Northern Fjord samples the rock surface more precisely and adds narrower aurora rays. A mild luma sharpening pass precedes encoding. All of this runs offline. The app still decodes a single selected format at 24 fps per panorama.
 
-The large intermediate FjordMaster stays outside the app. Confirm that each clip contains 480 frames over 20 seconds and no audio, then watch the wrap point before updating Motion.
+For a repeatable comparison on a bottom-aligned 1920 + 2560 + 1920 setup with a 1440-pixel center display, sample frame 120 at five seconds. Scale Wide uniformly to 6400 × 1500, trim 30 pixels at the top and bottom, then take the lower 1080 rows at x = 0 and 4480. Compare the before and after crops at 100%. Check stars, moon edges, the dark dust lanes, mountain faces and moving reflections. Check the transition from frame 479 to frame 0 and test hardware decoding separately from rendering.

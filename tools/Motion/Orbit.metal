@@ -43,13 +43,20 @@ float3 stars(float2 p, float freq, float brightness, float t, float pix) {
     float clip=smoothstep(.0f,.115f,min(edge.x,edge.y));
     float r=length(d);
     float s=.00022f+.00058f*pow(v,21.f);
-    float aa=sqrt(s*s+pix*pix*.34f);
+    float aa=sqrt(s*s+pix*pix*.21f);
     float core=bell(r/aa)*s*s/(aa*aa);
     float halo=.04f*bell(r/(5.f*s))+.01f*bell(r/(12.f*s));
     float shine = pow(hash(k+6),4.f)*pow(v,5.f)*.16f*(bell(d.x/.00045f)*bell(d.y/.0045f)+bell(d.y/.00045f)*bell(d.x/.0045f));
     float flicker=.93f+.16f*sin(t*(1.f+floor(hash(k+4)*3.f))+hash(k+3)*tau);
     return brightness*mix(float3(.37f,.65f,1.f),float3(1.f,.71f,.45f),hash(k+5))
-        *(core+(halo+shine)*clip)*v*v*v*v*flicker;
+        *(1.36f*core+(.66f*halo+shine)*clip)*v*v*v*v*flicker;
+}
+// Fold narrow ridges along the moving dust lanes. Use the same loop
+// coordinates as the broad clouds so the fine texture travels with them.
+float wisps(float2 uv, float curl, float2 flow) {
+    float2 grain = uv*float2(17.f,31.f) + float2(5.f,11.f)*curl + .18f*flow;
+    float ridge = abs(fb(grain,4)-.51f);
+    return .64f*exp(-ridge*16.f) + .36f*fb(grain*2.4f,3) - .35f;
 }
 float3 cosmos(float2 p, float t, float pix) {
     float2 q=turn(p,-.31f);
@@ -63,6 +70,7 @@ float3 cosmos(float2 p, float t, float pix) {
     float3 sky = float3(.001,.0016,.003);
     float3 glow = mix(float3(.014,.076,.151),float3(.21,.080,.015),sat(.48f-1.55f*q.x+.6f*(cloud-.5f)));
     sky += glow*(.74f*f+.025f)*(.025f+milky)+float3(.003,.007,.016)*f;
+    sky *= 1.f+.63f*wisps(dust,g,w)*milky;
     sky += stars(p,25.f,1.74f,t,pix)+stars(p,64.f,.41f,t,pix);
     sky += stars(p,122.f,.16f,t,pix)*milky*(.45f+f);
     return sky;
@@ -142,7 +150,9 @@ float3 moon(float2 p,float2 sun,float3 color,float radius,float pix){
     float diff=light*(.21f+.88f*rock+.44f*terrain);
     float3 c=float3(.0014,.0021,.004)*(1.f+rock*.41f)+float3(.024,.064,.14)*pow(r,5.f)*.079f;
     c+=float3(1.f,.49f,.16f)*diff;
-    float3 halo = float3(.52f,.26f,.087f)*exp(-abs(r-1.f)*17.f)*sat(dot(uv,sun));
+    float relief=fb(uv*36.f+terrain*2.f,3)-.47f;
+    c*=1.f+.82f*relief+.58f*(terrain-.5f);
+    float3 halo = float3(.52f,.26f,.087f)*exp(-abs(r-1.f)*32.f)*sat(dot(uv,sun));
     return mix(c,color,smoothstep(-pix,pix,(r-1.f)*radius))+halo;
 }
 float3 motes(float2 p, float t, float pix, float zoom) {
@@ -191,6 +201,8 @@ float3 wings(float2 p,float3 sky,float t,float pix) {
     float knots=pow(sat(1.8f*smear+.88f*turbulence-.87f),3.f);
     float lobe=bell((x-1.39f)/.43f);
     sky+=across*(glow*(.11f+knots)*(body+.14f)+light*(filament*.41f+body*.58f)*lobe*knots);
+    float threads=wisps(uv+curl*1.7f,turbulence,flow);
+    sky*=1.f+across*body*(.88f*threads+.42f*(turbulence-.51f));
     sky+=stars(p+3.13f,164.f,.61f,t,pix)*across*body*(.34f+2.4f*knots);
     sky*=1.f-.75f*dust*across;
     if(west) {
@@ -238,7 +250,7 @@ kernel void render(device uchar4 *out [[buffer(0)]], constant float4 &params [[b
     float3 night=float3(.00036f,.00084f,.0022f);
     float3 icy=float3(.026f,.069f,.137f)*(.15f+f+g*g*2.2f)*pow(1.f-z,1.85f)*(1.15f-.92f*a);
     float3 rim=float3(.59f,.156f,.021f)*(.13f+g*g*1.8f)*pow(1.f-z,6.4f)*pow(a,3.f);
-    float3 planet = night+icy+rim;
+    float3 planet = night+(icy+rim)*(1.f+.54f*wisps(q,g,w));
     color=mix(planet,color,smoothstep(-.65f*pix,.65f*pix,d));
     color += mix(float3(.18f,.39f,.55f),float3(1.f,.42f,.11f),sat(a*1.18f))
              *(.11f+2.8f*pow(a,2.9f))*exp(-abs(d)*857.f);
