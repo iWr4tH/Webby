@@ -146,8 +146,34 @@ struct MotionTests {
 			}
 			print("Three layers ready for \(slices[0].playback!.movie.lastPathComponent), time \(shared.currentTime().seconds)")
 			precondition(shared.currentTime().seconds > 0.25)
+			// A brief cover must not tear down layers. Leave two panes
+			// covered through the grace period, then rejoin a running queue.
 			for panel in panels.prefix(2) { panel.exposed = false }
-			precondition(shared.rate > 0)
+			try await Task.sleep(for: .milliseconds(300))
+			precondition(layers.allSatisfy { $0.player === shared })
+			panels[1].exposed = true
+			let before = shared.currentTime().seconds
+			for _ in 0..<80 {
+				if layers[0].player == nil { break }
+				try await Task.sleep(for: .milliseconds(50))
+			}
+			precondition(layers[0].player == nil && shared.rate > 0)
+			precondition(layers.dropFirst().allSatisfy { $0.player === shared && $0.isReadyForDisplay })
+			precondition(shared.currentTime().seconds > before + 1)
+			panels[0].exposed = true
+			precondition(layers[0].player === shared)
+			for _ in 0..<50 {
+				if layers[0].isReadyForDisplay { break }
+				try await Task.sleep(for: .milliseconds(20))
+			}
+			precondition(layers.allSatisfy { $0.player === shared && $0.isReadyForDisplay })
+			for panel in panels.prefix(2) { panel.exposed = false }
+			for _ in 0..<80 {
+				if layers.prefix(2).allSatisfy({ $0.player == nil }) { break }
+				try await Task.sleep(for: .milliseconds(50))
+			}
+			precondition(layers.prefix(2).allSatisfy { $0.player == nil })
+			precondition(layers[2].player === shared && shared.rate > 0 && layers[2].isReadyForDisplay)
 			panels[2].exposed = false
 			try await Task.sleep(for: .milliseconds(450))
 			let paused = shared.currentTime().seconds

@@ -31,6 +31,7 @@ final class MotionPlayback {
 	private let layers = NSHashTable<AVPlayerLayer>.weakObjects()
 	private let visibleLayers = NSHashTable<AVPlayerLayer>.weakObjects()
 	private var playing = false
+	private var disconnectTask: Task<Void, Never>?
 	var onFailure: (() -> Void)?
 	private(set) var failed = false
 
@@ -62,9 +63,35 @@ final class MotionPlayback {
 	private func updatePlayback() {
 		guard let queue else { return }
 		let needed = !visibleLayers.allObjects.isEmpty
+		updateConnections(to: queue, playing: needed)
 		guard needed != playing else { return }
 		playing = needed
 		if needed { queue.play() } else { queue.pause() }
+	}
+
+	// AVPlayer still delivers frames to covered layers while a sibling plays.
+	// Give short window transitions time to finish. A paused queue costs no
+	// ongoing frame delivery, so keep all of its slices ready to resume.
+	private func updateConnections(to queue: AVQueuePlayer, playing: Bool) {
+		disconnectTask?.cancel()
+		disconnectTask = nil
+		var hasCoveredOutput = false
+		for layer in layers.allObjects {
+			if !playing || visibleLayers.contains(layer) {
+				if layer.player == nil { layer.player = queue }
+			} else if layer.player != nil {
+				hasCoveredOutput = true
+			}
+		}
+		guard hasCoveredOutput else { return }
+		disconnectTask = Task { [weak self] in
+			do { try await Task.sleep(for: .seconds(2)) } catch { return }
+			guard let self, !Task.isCancelled else { return }
+			for layer in layers.allObjects where !visibleLayers.contains(layer) {
+				layer.player = nil
+			}
+			disconnectTask = nil
+		}
 	}
 
 	private func fallBack(from sender: AVQueuePlayer?) {
@@ -105,6 +132,8 @@ final class MotionPlayback {
 	}
 
 	private func stop() {
+		disconnectTask?.cancel()
+		disconnectTask = nil
 		status = nil
 		itemStatus = nil
 		playing = false
