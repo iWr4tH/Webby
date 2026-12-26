@@ -46,12 +46,34 @@ extension SSApp {
 }
 
 private struct WallpaperSettings: View {
+	@Default(.motionID) private var motionID
+	@ObservedObject private var app = AppState.shared
+	@State private var gallery = false
+
 	var body: some View {
 		Form {
 			Section {
-				WallpaperWebsiteSetting()
+				HStack {
+					Button { gallery = true } label: {
+						Label("Moving Wallpapers…", systemImage: "play.rectangle")
+					}
+					if let motionID {
+						Text(MotionLibrary.current.clip(id: motionID)?.title ?? "Unavailable")
+							.fontWeight(.medium).lineLimit(1)
+						Spacer()
+						Button("Use Website") { self.motionID = nil }
+					}
+				}
+				.sheet(isPresented: $gallery) {
+					MotionGallery(activeID: motionID) { motionID = $0 }
+				}
+				if motionID == nil {
+					WallpaperWebsiteSetting()
+				} else if let error = app.motionError {
+					Text(error).foregroundStyle(.red)
+				}
 			} header: {
-				Text("Website")
+				Text("Source")
 			}
 			Section {
 				WallpaperDisplaySettings()
@@ -59,7 +81,7 @@ private struct WallpaperSettings: View {
 				Text("Displays and layout")
 			}
 			Section {
-				ReloadIntervalSetting()
+				if motionID == nil { ReloadIntervalSetting() }
 				OpacitySetting()
 				ShowOnAllSpacesSetting()
 				Defaults.Toggle("Extend behind the menu bar", key: .extendWebbyBelowMenuBar)
@@ -359,6 +381,7 @@ private struct WallpaperDisplaySettings: View {
 	@ObservedObject private var displayWrapper = Display.observable
 	@Default(.wallpaperDisplayIDs) private var savedDisplayIDs
 	@Default(.wallpaperLayout) private var layout
+	@Default(.motionID) private var motionID
 	@Default(.wallpaperWebsiteIDs) private var assignments
 	@Default(.websites) private var websites
 
@@ -367,12 +390,13 @@ private struct WallpaperDisplaySettings: View {
 		let selected = savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs
 		let selectedCount = displays.filter { selected.contains($0.id) }.count
 
-		Picker("Layout", selection: $layout) {
-			ForEach(WallpaperLayout.allCases) {
+		let moving = motionID != nil
+		Picker("Layout", selection: Binding(get: { layout.effective(moving: moving) }, set: { layout = $0 })) {
+			ForEach(WallpaperLayout.allCases.filter { $0.effective(moving: moving) == $0 }) {
 				Text($0.title).tag($0)
 			}
 		}
-		Text(layout.description)
+		Text(moving ? layout.motionDescription : layout.description)
 			.font(.callout)
 			.foregroundStyle(.secondary)
 
@@ -395,7 +419,7 @@ private struct WallpaperDisplaySettings: View {
 				}
 				.toggleStyle(.checkbox)
 				.disabled(selectedCount == 1 && selected.contains(display.id))
-				if layout.allowsWebsitePerDisplay, !websites.isEmpty {
+				if !moving, layout.allowsWebsitePerDisplay, !websites.isEmpty {
 					Spacer()
 					Picker("Website for \(displayTitle(display, in: displays))", selection: Binding {
 						websites.contains { $0.id == assignments[display.id.uuidString] } ? assignments[display.id.uuidString] : nil

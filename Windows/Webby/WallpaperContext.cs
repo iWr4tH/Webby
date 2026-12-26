@@ -160,9 +160,20 @@ sealed class WallpaperContext : ApplicationContext
             return;
         }
 
-        Surface[] plan = WallpaperPlan.Create(selected, desired.Layout);
-        var environment = BrowserSurface.CreateEnvironmentAsync(Preferences.WallpaperProfile);
         WallpaperSettings current = desired;
+        MoviePage? movie = null;
+        if (current.MotionId is string id)
+        {
+            try { movie = Preferences.Movies.Prepare(id); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                settings.SetStatus("Video unavailable. Choose another wallpaper.");
+                return;
+            }
+        }
+        var layout = MotionLibrary.Effective(current.Layout, current.MotionId);
+        Surface[] plan = WallpaperPlan.Create(selected, layout);
+        var environment = BrowserSurface.CreateEnvironmentAsync(movie is null ? Preferences.WallpaperProfile : Preferences.MovieProfile);
         bool savedDisplayMissing = current.Displays is { Length: > 0 }
             && !connected.Any(display => current.Displays.Contains(display.Id, StringComparer.OrdinalIgnoreCase));
         settings.SetStatus(savedDisplayMissing ? "Using the primary display until a selected display reconnects." : "Wallpaper is on.");
@@ -177,8 +188,8 @@ sealed class WallpaperContext : ApplicationContext
                 string name = current.Layout == WallpaperLayout.Span ? "All spanned displays"
                     : $"Display {Array.IndexOf(connected, selected[index]) + 1}";
                 settings.AddPage(name, page);
-                _ = page.BrowseAsync(size => Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
-                    current.Layout, environment, settings.SetStatus);
+                _ = page.BrowseAsync(size => movie?.Address ?? Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
+                    layout, environment, settings.SetStatus, movie);
             }
         }
         catch (Win32Exception)

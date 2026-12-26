@@ -30,6 +30,7 @@ sealed class BrowserSurface : Form
         try
         {
             Health = "Loading…";
+            controller.IsVisible = true;
             controller.CoreWebView2.Navigate(requestedAddress.AbsoluteUri);
         }
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
@@ -116,8 +117,19 @@ sealed class BrowserSurface : Form
         await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
 
     internal async Task BrowseAsync(Func<Size, Uri?> addressForViewport, WallpaperLayout layout,
-        Task<CoreWebView2Environment>? environment, Action<string>? onStartupFailure = null)
+        Task<CoreWebView2Environment>? environment, Action<string>? onStartupFailure = null,
+        MoviePage? movie = null, Action<bool>? movieReady = null, Action? invalidMovie = null)
     {
+        void Failure(string status)
+        {
+            if (IsDisposed) return;
+            ShowStatus(status);
+            movieReady?.Invoke(false);
+            onStartupFailure?.Invoke(status);
+        }
+
+
+        if (movie is not null) message = "Loading video…";
         if (environment is null || addressForViewport(ClientSize) is null)
         {
             ShowStatus(saver ? "Choose a website in Webby’s screen saver settings." : "Choose a website in Webby.");
@@ -146,6 +158,25 @@ sealed class BrowserSurface : Form
 
             var view = controller.CoreWebView2;
             view.IsMuted = true;
+            if (movie is not null)
+            {
+                view.SetVirtualHostNameToFolderMapping(movie.Address.Host, movie.Folder, CoreWebView2HostResourceAccessKind.Deny);
+                view.DocumentTitleChanged += (_, _) =>
+                {
+                    if (IsDisposed) return;
+                    if (view.DocumentTitle == "Playing")
+                    {
+                        Health = "Playing";
+                        movieReady?.Invoke(true);
+                    }
+                    else if (view.DocumentTitle == "Unavailable")
+                    {
+                        const string message = "Can’t play this video. Try an H.264 MP4.";
+                        Failure(message);
+                        invalidMovie?.Invoke();
+                    }
+                };
+            }
             view.Settings.AreHostObjectsAllowed = false;
             view.Settings.IsWebMessageEnabled = false;
             view.Settings.IsStatusBarEnabled = false;
@@ -160,20 +191,26 @@ sealed class BrowserSurface : Form
             view.DownloadStarting += (_, args) => { args.Cancel = true; args.Handled = true; };
             view.NavigationStarting += (_, args) =>
             {
-                args.Cancel = Website.TryAddress(args.Uri) is null;
+                args.Cancel = movie is null ? Website.TryAddress(args.Uri) is null
+                    : !string.Equals(args.Uri, movie.Address.AbsoluteUri, StringComparison.Ordinal);
                 if (IsDisposed || args.Cancel) return;
                 navigation = args.NavigationId;
                 retry.Stop();
                 Health = "Loading…";
             };
             view.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
-            view.ProcessFailed += (_, _) => ShowStatus("The browser stopped. Reload Webby to try again.");
+            view.ProcessFailed += (_, _) => Failure("The browser stopped. Reload Webby to try again.");
             view.NavigationCompleted += async (_, args) =>
             {
                 if (IsDisposed || args.NavigationId != navigation ||
                     args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 if (!args.IsSuccess || args.HttpStatusCode >= 400)
                 {
+                    if (movie is not null)
+                    {
+                        Failure("Video unavailable. Choose another wallpaper.");
+                        return;
+                    }
                     bool disconnected = args.WebErrorStatus is CoreWebView2WebErrorStatus.ServerUnreachable
                         or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ConnectionAborted
                         or CoreWebView2WebErrorStatus.ConnectionReset or CoreWebView2WebErrorStatus.Disconnected
@@ -189,6 +226,11 @@ sealed class BrowserSurface : Form
                     return;
                 }
 
+                if (movie is not null)
+                {
+                    controller.IsVisible = Health != "Failed";
+                    return;
+                }
                 recovery.Reset();
                 Health = "Loaded";
                 controller.IsVisible = true;
@@ -219,8 +261,7 @@ sealed class BrowserSurface : Form
             string status = error is WebView2RuntimeNotFoundException
                 ? "Install the Microsoft Edge WebView2 Runtime from the Webby tray menu to show websites."
                 : "Webby couldn’t start the browser.";
-            ShowStatus(status);
-            onStartupFailure?.Invoke(status);
+            Failure(status);
         }
     }
 

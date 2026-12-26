@@ -18,6 +18,21 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 | Cross-platform Windows logic and tests | `Windows/Shared/`, `Windows/Tests/` |
 | Native Windows wallpaper, settings, and screen saver | `Windows/Webby/` |
 
+## Moving wallpapers
+
+Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video ignores website assignments and uses Each display for image-only layouts. Screen savers remain website-only.
+
+The Mac uses AVQueuePlayer and AVPlayerLooper per surface. Windows uses a separate WebView2 profile. Each player maps one app-owned folder to a reserved host with cross-origin access denied and accepts only its own player page. Imports have generated IDs and fixed movie filenames. Native controls display their titles. Keep filenames out of HTML and retain HTTP-only website validation.
+
+**Mac, zsh, from the repository root** — run offscreen player tests in a logged-in session.
+
+~~~sh
+swiftc Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
+/tmp/webby-motion-tests
+~~~
+
+Windows shared tests cover resource extraction, import, removal and preference migration. For live checks on each OS, start with a fictional website. Cancel a preview and confirm the wallpaper stays put. Set each scene, wait through a loop and check desktop icon clicks. Import a video with audio, relaunch and verify silent playback. Check reconnect, sleep, lock, battery pause and resume. Restore website mode, confirm assignments, then remove only the test copy. Try a damaged MP4 and verify that the screen saver stays independent.
+
 ## Website assignments and icons
 
 Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. One display and Span always use the main website and preserve assignments for later. In Repeat, each selected display uses its assigned site or the default. A missing assignment or removed saved website falls back to the default.

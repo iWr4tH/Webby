@@ -29,6 +29,18 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 		}
 	}
 
+	func effective(moving: Bool) -> Self {
+		moving && (self == .fill || self == .tile) ? .repeated : self
+	}
+
+	var motionDescription: String {
+		switch self {
+		case .normal: "Fill the first checked display with a silent video loop."
+		case .span: "Fill the combined area of all checked displays with one scene."
+		default: "Fill each checked display with the same scene."
+		}
+	}
+
 	var allowsWebsitePerDisplay: Bool {
 		self == .repeated || self == .fill || self == .tile
 	}

@@ -17,7 +17,11 @@ sealed class SettingsForm : Form
     private readonly TabPage saverTab = new("Screen Saver") { Padding = new Padding(8) };
     private readonly TabPage generalTab = new("General") { Padding = new Padding(8) };
 
-    private readonly CheckBox enabled = new() { Text = "Show a website as the wallpaper", AutoSize = true };
+    private readonly CheckBox enabled = new() { Text = "Show wallpaper", AutoSize = true };
+    private readonly Button gallery = new() { Text = "Moving Wallpapers…", AutoSize = true };
+    private readonly Button useWebsite = new() { Text = "Use Website", AutoSize = true };
+    private readonly Label movieName = new() { AutoEllipsis = true, Width = 156, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+    private string? motionId;
     private readonly TextBox address = new() { Dock = DockStyle.Fill, PlaceholderText = "https://example.org" };
     private readonly CheckedListBox displays = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
     private readonly ComboBox layout = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -103,7 +107,23 @@ sealed class SettingsForm : Form
             rows.RowStyles.Add(index == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
 
         rows.Controls.Add(enabled, 0, 0);
-        rows.Controls.Add(Heading("Website"), 0, 1);
+        var source = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        source.Controls.AddRange([gallery, movieName, useWebsite]);
+        rows.Controls.Add(source, 0, 1);
+        gallery.Click += (_, _) =>
+        {
+            using var dialog = new MotionGallery(stored.MotionId);
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            SwitchSource(dialog.Selection.Id, (layout.SelectedItem as LayoutChoice)?.Value ?? stored.Layout);
+            enabled.Checked = true;
+            ApplyWallpaper();
+        };
+        useWebsite.Click += (_, _) =>
+        {
+            SwitchSource(null, stored.Layout);
+            SetStatus("Choose a website and click Apply.");
+            address.Focus();
+        };
         rows.Controls.Add(address, 0, 2);
         rows.Controls.Add(count, 0, 3);
         rows.Controls.Add(displays, 0, 4);
@@ -129,7 +149,7 @@ sealed class SettingsForm : Form
         displays.AccessibleName = "Wallpaper displays";
         layout.AccessibleName = "Wallpaper layout";
         layout.DisplayMember = nameof(LayoutChoice.Title);
-        layout.Items.AddRange(Enum.GetValues<WallpaperLayout>().Select(value => (object)new LayoutChoice(value)).ToArray());
+
         layout.SelectedIndexChanged += (_, _) => UpdateLayoutDescription();
         enabled.CheckedChanged += (_, _) => UpdateEnabledControls();
         displayWebsites.Click += (_, _) =>
@@ -250,11 +270,26 @@ sealed class SettingsForm : Form
         if (tab == SettingsTab.ScreenSaver) saver.Reload();
     }
 
+    private void SwitchSource(string? id, WallpaperLayout previous)
+    {
+        motionId = id;
+        address.Visible = id == null;
+        useWebsite.Visible = id != null;
+        movieName.Text = id == null ? "Website" : Preferences.Movies.Find(id)?.Title ?? "Video unavailable";
+        var selected = MotionLibrary.Effective(previous, id);
+        layout.Items.Clear();
+        foreach (var value in Enum.GetValues<WallpaperLayout>())
+            if (MotionLibrary.Effective(value, id) == value) layout.Items.Add(new LayoutChoice(value, id != null));
+        layout.SelectedItem = new LayoutChoice(selected, id != null);
+        if (layout.SelectedIndex < 0) layout.SelectedIndex = 0;
+        UpdateEnabledControls();
+    }
+
     private void ApplyWallpaper()
     {
-        string value = address.Text.Trim();
+        string value = motionId == null ? address.Text.Trim() : stored.Address;
         var selectedLayout = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
-        if (value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
+        if (motionId == null && value.Length > 0 && Website.TryAddress(value, new Size(100, 100)) is null)
         {
             SetStatus("Enter a complete website address that starts with http:// or https://.");
             address.Focus();
@@ -270,7 +305,7 @@ sealed class SettingsForm : Form
             SetStatus("Select at least one display for the wallpaper.");
             return;
         }
-        if (enabled.Checked && value.Length == 0
+        if (motionId == null && enabled.Checked && value.Length == 0
             && !WallpaperPlan.CanOmitMainWebsite(connected, ids, selectedLayout, pendingDisplayWebsites))
         {
             SetStatus(selectedLayout is WallpaperLayout.Normal or WallpaperLayout.Span
@@ -282,7 +317,8 @@ sealed class SettingsForm : Form
         SaveWallpaper(stored with
         {
             Address = value,
-            Layout = selectedLayout,
+            MotionId = motionId,
+            Layout = MotionLibrary.Effective(stored.Layout, motionId) == selectedLayout ? stored.Layout : selectedLayout,
             Displays = ids,
             Enabled = enabled.Checked,
             DisplayWebsites = pendingDisplayWebsites,
@@ -309,7 +345,7 @@ sealed class SettingsForm : Form
         stored = current;
         pendingDisplayWebsites = current.DisplayWebsites;
         address.Text = current.Address;
-        layout.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<WallpaperLayout>(), current.Layout));
+        SwitchSource(current.MotionId, current.Layout);
         enabled.Checked = current.Enabled;
         pauseOnBattery.Checked = current.PauseOnBattery;
         keepAwake.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<KeepAwake>(), current.KeepAwake));
@@ -413,17 +449,28 @@ sealed class SettingsForm : Form
     private void UpdateLayoutDescription()
     {
         var value = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
+        if (motionId != null)
+        {
+            displayWebsites.Enabled = false;
+            help.Text = value switch
+            {
+                WallpaperLayout.Normal => "Fill the first checked display with a silent video loop.",
+                WallpaperLayout.Span => "Fill the combined area of all checked displays with one scene.",
+                _ => "Fill each checked display with the same scene."
+            };
+            return;
+        }
         help.Text = LayoutChoice.Describe(value);
         displayWebsites.Enabled = enabled.Checked && value is WallpaperLayout.Repeat or WallpaperLayout.Fill or WallpaperLayout.Tile;
     }
 
-    private sealed record LayoutChoice(WallpaperLayout Value)
+    private sealed record LayoutChoice(WallpaperLayout Value, bool Moving)
     {
         public string Title => Value switch
         {
             WallpaperLayout.Normal => "One display",
-            WallpaperLayout.Repeat => "Each display (choose a website per display)",
-            WallpaperLayout.Span => "Span one website across the displays",
+            WallpaperLayout.Repeat => Moving ? "Each display" : "Each display (choose a website per display)",
+            WallpaperLayout.Span => Moving ? "Span across displays" : "Span one website across the displays",
             WallpaperLayout.Fill => "Image: fill each display",
             WallpaperLayout.Tile => "Image: tile on each display",
             _ => Value.ToString()

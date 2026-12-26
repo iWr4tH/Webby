@@ -6,8 +6,18 @@ Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tr
 
 ## Wallpaper
 
+### Moving wallpapers
+
+Open **Webby.exe**. On the **Wallpaper** tab, choose **Moving Wallpapers…**. Preview **Northern Fjord** or **Orbital Dawn**, then choose **Set Wallpaper**. Both scenes play in silent 20-second loops offline. Quit Webby to reveal the system wallpaper.
+
+**Import MP4…** copies a video into Webby’s local library. For both platforms, choose H.264 MP4. Webby mutes imported audio. Canceling a preview leaves your imports in the library. Choose another wallpaper before using **Remove…** to discard a copy. Your original stays untouched.
+
+Use **One display**, **Each display** or **Span across displays**. The video fills its area and crops as needed. Separate players can drift slightly between displays. **Set Wallpaper** also enables the wallpaper. For later layout changes or to return to websites with **Use Website**, click **Apply**. Your website assignments and screen saver settings stay separate.
+
+### Website wallpapers
+
 1. Extract the download and open **Webby.exe**.
-2. On the **Wallpaper** tab, check **Show a website as the wallpaper** and enter the website.
+2. On the **Wallpaper** tab, check **Show wallpaper** and enter the website.
 3. Check the displays to use and pick a layout, then click **Apply**.
 
 | Layout | What you see |

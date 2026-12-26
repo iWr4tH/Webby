@@ -1,6 +1,6 @@
 # Webby
 
-Show a live website as your wallpaper, your native screen saver, or both.
+Set a moving scene, a local MP4 or a live website as your wallpaper. Show a website as your native screen saver, independently.
 
 **Windows 10 (1809) and Windows 11** · [Setup, builds, and verification](Windows/README.md)
 
@@ -13,6 +13,16 @@ Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by sid
 ## Wallpaper
 
 Open **Webby.app**. Its **Horizon** icon stays in the Dock while Webby runs. Click it to reopen settings. Use the matching icon in the menu bar to add websites, switch between saved sites, or open settings. You can minimize Settings or switch to another app to put it in the background. Click Webby in the Dock to bring Settings forward again.
+
+### Moving wallpapers
+
+In **Settings → Wallpaper**, choose **Moving Wallpapers…**. Preview **Northern Fjord** or **Orbital Dawn**, then choose **Set Wallpaper**. Both scenes play in silent 20-second loops offline. Quit Webby to reveal the system wallpaper.
+
+**Import MP4…** copies a video into Webby’s local library. For both platforms, choose H.264 MP4. Webby mutes imported audio. Canceling a preview leaves your imports in the library. Choose another wallpaper before using **Remove…** to discard a copy. Your original stays untouched.
+
+Use **One display**, **Each display** or **Span across displays**. The video fills its area and crops as needed. Separate players can drift slightly between displays. Switch scenes from the menu bar or choose **Use Website** to return to your saved websites. Your website assignments and screen saver settings stay separate.
+
+### Website wallpapers
 
 In **Settings → Wallpaper**:
 

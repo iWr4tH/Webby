@@ -10,6 +10,7 @@ extension AppState {
 
 		webViewController.didLoadPublisher
 			.sink { [self] result in
+				guard !showingMovie else { return }
 				switch result {
 				case .success:
 					webViewError = nil
@@ -41,9 +42,22 @@ extension AppState {
 			}
 			.store(in: &cancellables)
 
+		Defaults.publisher(.motionID, options: [])
+			.receive(on: DispatchQueue.main)
+			.sink { [self] _ in
+				if showingMovie {
+					Defaults[.isBrowsingMode] = false
+					isBrowsingMode = false
+				}
+				resetTimer()
+				refreshWallpaperLayout()
+			}
+			.store(in: &cancellables)
+
 		Defaults.publisher(.websites, options: [])
 			.receive(on: DispatchQueue.main)
 			.sink { [self] in
+				guard !showingMovie else { return }
 				resetTimer()
 				recreateWebViewAndReload()
 
@@ -57,7 +71,7 @@ extension AppState {
 		Defaults.publisher(.isBrowsingMode)
 			.receive(on: DispatchQueue.main)
 			.sink { [self] change in
-				isBrowsingMode = change.newValue
+				isBrowsingMode = change.newValue && !showingMovie
 			}
 			.store(in: &cancellables)
 
@@ -96,7 +110,7 @@ extension AppState {
 			.receive(on: DispatchQueue.main)
 			.sink { [self] _ in
 				refreshWallpaperLayout()
-				reloadWebsite()
+				if !showingMovie { reloadWebsite() }
 			}
 			.store(in: &cancellables)
 
@@ -124,12 +138,12 @@ extension AppState {
 		Defaults.publisher(.muteAudio, options: [])
 			.receive(on: DispatchQueue.main)
 			.sink { [self] _ in
-				recreateWebViewAndReload()
+				if !showingMovie { recreateWebViewAndReload() }
 			}
 			.store(in: &cancellables)
 
 		KeyboardShortcuts.onKeyUp(for: .toggleBrowsingMode) {
-			Defaults[.isBrowsingMode].toggle()
+			if Defaults[.motionID] == nil { Defaults[.isBrowsingMode].toggle() }
 		}
 
 		KeyboardShortcuts.onKeyUp(for: .toggleEnabled) { [self] in

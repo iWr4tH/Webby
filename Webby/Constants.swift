@@ -1,4 +1,5 @@
 import SwiftUI
+import Defaults
 import KeyboardShortcuts
 
 enum Constants {
@@ -25,6 +26,7 @@ extension Defaults.Keys {
 	static let display = Key<Display?>("display")
 	static let wallpaperDisplayIDs = Key<[UUID]?>("wallpaperDisplayIDs")
 	static let wallpaperWebsiteIDs = Key<[String: UUID]>("wallpaperWebsiteIDs", default: [:])
+	static let motionID = Key<String?>("motionID")
 	static let wallpaperLayout = Key<WallpaperLayout>("wallpaperLayout", default: .normal)
 	static let deactivateOnBattery = Key<Bool>("deactivateOnBattery", default: false)
 	static let showOnAllSpaces = Key<Bool>("showOnAllSpaces", default: false)

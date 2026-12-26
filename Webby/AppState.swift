@@ -53,6 +53,9 @@ final class AppState: ObservableObject {
 		[desktopWindow] + secondarySurfaces.values.map(\.window)
 	}
 
+	var showingMovie: Bool { Defaults[.motionID] != nil }
+	@Published private(set) var motionError: String?
+
 	var isBrowsingMode = false {
 		didSet {
 			updateWindowAppearance()
@@ -74,6 +77,7 @@ final class AppState: ObservableObject {
 			} else {
 				activePages = [:]
 				for window in wallpaperWindows {
+					window.stopMovie()
 					window.orderOut(self)
 				}
 
@@ -164,6 +168,7 @@ final class AppState: ObservableObject {
 		guard
 			isEnabled,
 			!isBrowsingMode,
+			!showingMovie,
 			let reloadInterval = Defaults[.reloadInterval]
 		else {
 			return
@@ -179,20 +184,20 @@ final class AppState: ObservableObject {
 	func updateWindowAppearance() {
 		for window in wallpaperWindows {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])
-			window.alphaValue = isBrowsingMode ? 1 : Defaults[.opacity]
+			window.alphaValue = !showingMovie && isBrowsingMode ? 1 : Defaults[.opacity]
 
 			if isEnabled, window.isVisible {
-				window.isInteractive = isBrowsingMode
+				window.isInteractive = !showingMovie && isBrowsingMode
 			}
 		}
 
-		if isEnabled, isBrowsingMode, !wallpaperWindows.contains(where: \.isKeyWindow) {
+		if isEnabled, !showingMovie, isBrowsingMode, !wallpaperWindows.contains(where: \.isKeyWindow) {
 			desktopWindow.makeKey()
 		}
 	}
 
 	func refreshWallpaperLayout() {
-		let layout = Defaults[.wallpaperLayout]
+		let layout = Defaults[.wallpaperLayout].effective(moving: showingMovie)
 		let screens = WallpaperLayout.selectedScreens
 
 		guard let first = screens.first else {
@@ -201,6 +206,7 @@ final class AppState: ObservableObject {
 			webViewController.loadURL("about:blank")
 			for surface in secondarySurfaces.values { surface.controller.loadURL("about:blank") }
 			for window in wallpaperWindows {
+				window.stopMovie()
 				window.orderOut(self)
 			}
 			return
@@ -225,10 +231,14 @@ final class AppState: ObservableObject {
 
 		let additionalScreens = layout == .normal || (layout == .span && !isSpanSplitAcrossWindows) ? [] : Array(screens.dropFirst())
 		let additionalIDs = Set(additionalScreens.compactMap(\.uuid))
+		let spanChanged = isSpanSplitAcrossWindows && (
+			additionalIDs != Set(secondarySurfaces.keys) || spanViewport != spanGeometry.bounds.size
+		)
 
 		for id in Array(secondarySurfaces.keys) where !additionalIDs.contains(id) {
 			let removed = secondarySurfaces.removeValue(forKey: id)
 			removed?.controller.cancelRetry()
+			removed?.window.stopMovie()
 			removed?.window.close()
 		}
 
@@ -256,8 +266,8 @@ final class AppState: ObservableObject {
 		sharedSpan = layout == .span && !isSpanSplitAcrossWindows
 		var pages = secondarySurfaces.mapValues(\.controller)
 		if let primaryDisplayID { pages[primaryDisplayID] = webViewController }
-		activePages = pages
-		loadUserURL(force: false)
+		activePages = showingMovie ? [:] : pages
+		loadUserURL(force: showingMovie && spanChanged)
 		for window in wallpaperWindows where !window.isVisible {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])
 			window.orderBack(self)
@@ -279,6 +289,31 @@ final class AppState: ObservableObject {
 
 	func loadUserURL(force: Bool = true, recreate: Bool = false) {
 		guard isEnabled else {
+			return
+		}
+
+		motionError = nil
+		if let id = Defaults[.motionID] {
+			// Website preferences may change while their views are detached.
+			recreateOnEnable = true
+			let clip = MotionLibrary.current.clip(id: id)
+			statusItemButton.toolTip = clip?.title
+			func display(on window: DesktopWindow, using controller: WebViewController) {
+				if controller.requestedURL?.absoluteString != "about:blank" {
+					controller.loadURL("about:blank")
+				}
+				guard let clip, FileManager.default.isReadableFile(atPath: clip.url.path) else {
+					window.setWebView(controller.webView)
+					motionError = "Video unavailable. Choose another wallpaper."
+					return
+				}
+				if force { window.stopMovie() }
+				window.showMovie(clip.url)
+			}
+			display(on: desktopWindow, using: webViewController)
+			for surface in secondarySurfaces.values {
+				display(on: surface.window, using: surface.controller)
+			}
 			return
 		}
 
@@ -316,8 +351,8 @@ final class AppState: ObservableObject {
 		if recreate || controller.website != website {
 			controller.website = website
 			controller.recreateWebView()
-			window.setWebView(controller.webView)
 		}
+		window.setWebView(controller.webView)
 
 		let address = try website.map { try replacePlaceholders(of: $0.url, viewport: spanViewport ?? window.frame.size) } ?? URL("about:blank")
 		if force || controller.requestedURL != address {
@@ -329,6 +364,7 @@ final class AppState: ObservableObject {
 	}
 
 	func toggleBrowsingMode() {
+		guard !showingMovie else { return }
 		Defaults[.isBrowsingMode].toggle()
 	}
 

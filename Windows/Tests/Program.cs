@@ -199,3 +199,41 @@ Expect(recovery.NextDelay(401, true) == 0 && recovery.NextDelay(404, false) == 0
 recovery.Reset();
 Expect(recovery.NextDelay(503, false) == 10, "A new page starts fresh.");
 Console.WriteLine("Page recovery tests passed.");
+
+var motionRoot = Directory.CreateTempSubdirectory();
+try
+{
+    var movies = new MotionLibrary(Path.Combine(motionRoot.FullName, "library"));
+    Expect(movies.Find("../Orbit") == null && movies.Find(Guid.NewGuid().ToString("N")) == null, "Reject invalid IDs.");
+    Expect(MotionLibrary.Effective(WallpaperLayout.Fill, "Orbit") == WallpaperLayout.Repeat
+        && MotionLibrary.Effective(WallpaperLayout.Tile, null) == WallpaperLayout.Tile
+        && MotionLibrary.Effective(WallpaperLayout.Span, "Fjord") == WallpaperLayout.Span, "Video layouts leave websites alone.");
+    foreach (var clip in MotionLibrary.Bundled)
+    {
+        var page = movies.Prepare(clip.Id);
+        Expect(page.Address.Host.EndsWith(".webby.invalid") && page.Address.AbsolutePath == "/player.html", "Local player URL.");
+        using var bundled = MotionLibrary.Resource(clip.Id + ".mp4");
+        using var poster = MotionLibrary.Resource(clip.Id + ".jpg");
+        var file = Path.Combine(page.Folder, "loop.mp4");
+        Expect(poster.Length > 1024 && bundled.Length == new FileInfo(file).Length && bundled.Length > 1024, "Embedded movie and poster.");
+        Expect(File.ReadAllText(Path.Combine(page.Folder, "player.html")).Contains("autoplay muted loop"), "Silent loop markup.");
+        var imported = movies.Import(file);
+        Expect(movies.Imports().Single() == imported && movies.Find(imported.Id) == imported, "Round-trip imported clip.");
+        Expect(movies.Prepare(imported.Id).Folder != page.Folder, "Import uses its own folder.");
+        movies.Remove(imported);
+        movies.Remove(clip);
+        Expect(movies.Imports().Length == 0 && File.Exists(file), "Removing a copy preserves the source and stock clips.");
+    }
+    string invalid = Path.Combine(motionRoot.FullName, "invalid.mp4");
+    File.WriteAllText(invalid, "this is no video file");
+    try { movies.Import(invalid); throw new InvalidOperationException("Invalid MP4 accepted."); }
+    catch (IOException) { Expect(movies.Imports().Length == 0, "No incomplete copy."); }
+    var old = System.Text.Json.JsonSerializer.Deserialize<WallpaperSettings>("""{"Address":"https://example.org","Layout":0,"Displays":[],"Enabled":true}""");
+    Expect(old != null && old.MotionId == null && old.Address == "https://example.org", "Old settings default to websites.");
+    var updated = old! with { MotionId = "Fjord" };
+    var savedMovie = System.Text.Json.JsonSerializer.Serialize(updated);
+    Expect(System.Text.Json.JsonSerializer.Deserialize<WallpaperSettings>(savedMovie) is { MotionId: "Fjord", Address: "https://example.org" },
+        "Selecting a clip preserves the website.");
+}
+finally { motionRoot.Delete(recursive: true); }
+Console.WriteLine("Motion library and preferences passed.");

@@ -162,7 +162,15 @@ extension AppState {
 		menu.addSeparator()
 
 		if isEnabled {
-			addWebsiteItems()
+			if let id = Defaults[.motionID] {
+				menu.addDisabled(MotionLibrary.current.clip(id: id)?.title ?? "Video unavailable")
+				for clip in MotionLibrary.current.bundled {
+					menu.addCallbackItem(clip.title, isChecked: id == clip.id) { Defaults[.motionID] = clip.id }
+				}
+				menu.addCallbackItem("Use Website") { Defaults[.motionID] = nil }
+			} else {
+				addWebsiteItems()
+			}
 		} else if !isManuallyDisabled {
 			menu.addDisabled("Deactivated While on Battery")
 		}

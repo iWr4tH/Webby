@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Webby;
 
 record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displays, bool Enabled, Dictionary<string, string>? DisplayWebsites = null,
-    bool PauseOnBattery = false, KeepAwake KeepAwake = KeepAwake.Off);
+    bool PauseOnBattery = false, KeepAwake KeepAwake = KeepAwake.Off, string? MotionId = null);
 record SaverSettings(string Address, bool Span = false, Dictionary<string, string>? DisplayWebsites = null);
 
 static class Preferences
@@ -16,6 +16,8 @@ static class Preferences
     internal static SaverSettings Saver() => Read(Path.Combine(Folder, "screensaver.json"), new SaverSettings(""));
     internal static void Save(WallpaperSettings settings) => Write("wallpaper.json", settings);
     internal static void Save(SaverSettings settings) => Write("screensaver.json", settings);
+    internal static readonly MotionLibrary Movies = new(Path.Combine(Folder, "Motion"));
+    internal static string MovieProfile => Path.Combine(Folder, "MovieBrowser");
     internal static string WallpaperProfile => Path.Combine(Folder, "Browser");
     internal static string SaverProfile => Path.Combine(Folder, "SaverBrowser");
 
