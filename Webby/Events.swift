@@ -8,9 +8,13 @@ extension AppState {
 			updateMenu()
 		}
 
+		NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+			.sink { [self] _ in isEnabled = false }
+			.store(in: &cancellables)
+
 		webViewController.didLoadPublisher
 			.sink { [self] result in
-				guard !showingMovie else { return }
+				guard isEnabled, !showingMovie, webViewController.loadedWebView != nil else { return }
 				switch result {
 				case .success:
 					webViewError = nil
@@ -32,7 +36,11 @@ extension AppState {
 			.store(in: &cancellables)
 
 		SSEvents.deviceDidWake
-			.sink { [self] in reloadWebsite() }
+			.sink { [self] in
+				// NSScreen.publisher already refreshes the layout on wake. Keep
+				// healthy movie players attached through that refresh.
+				if !showingMovie { reloadWebsite() }
+			}
 			.store(in: &cancellables)
 
 		SSEvents.isScreenLocked
@@ -62,7 +70,6 @@ extension AppState {
 				resetTimer()
 				recreateWebViewAndReload()
 
-				// We never destroy the webview, so we have to make sure it's not in browsing mode when there are no websites.
 				if $0.newValue.isEmpty {
 					Defaults[.isBrowsingMode] = false
 				}
@@ -95,7 +102,7 @@ extension AppState {
 
 		Publishers.Merge3(
 			NSScreen.publisher,
-			Defaults.publisher(.wallpaperDisplayIDs, options: []).map { _ in () },
+			Defaults.publisher(.wallpaperDisplayIDs, options: []).filter { _ in Defaults[.motionID] == nil }.map { _ in () },
 			Defaults.publisher(.extendWebbyBelowMenuBar, options: []).map { _ in () }
 		)
 			.receive(on: DispatchQueue.main)
@@ -112,14 +119,15 @@ extension AppState {
 
 		Defaults.publisher(.wallpaperWebsiteIDs, options: [])
 			.receive(on: DispatchQueue.main)
-			.sink { [self] _ in loadUserURL(force: false) }
+			.sink { [self] _ in if !showingMovie { loadUserURL(force: false) } }
 			.store(in: &cancellables)
 
 		Defaults.publisher(.wallpaperLayout, options: [])
 			.receive(on: DispatchQueue.main)
 			.sink { [self] _ in
+				guard !showingMovie else { return }
 				refreshWallpaperLayout()
-				if !showingMovie { reloadWebsite() }
+				reloadWebsite()
 			}
 			.store(in: &cancellables)
 

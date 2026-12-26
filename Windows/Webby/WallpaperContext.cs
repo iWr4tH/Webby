@@ -9,7 +9,12 @@ sealed class WallpaperContext : ApplicationContext
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip trayMenu = new();
     private readonly SettingsForm settings;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1800 };
+    // Display and child-window events are the fast path. Keep a slower check
+    // for missed notifications and Explorer replacing only part of the desktop.
+    private const int HealthInterval = 15000;
+    private const int RecoveryInterval = 1800;
+    private int nextRecovery = RecoveryInterval;
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = HealthInterval };
     private readonly List<BrowserSurface> pages = [];
     private Display[] connected = Displays.Connected();
     private WallpaperSettings desired = Preferences.Wallpaper();
@@ -47,8 +52,10 @@ sealed class WallpaperContext : ApplicationContext
 
         // Create a handle even when starting from login so system events can reach the UI thread.
         _ = settings.Handle;
+        SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
         SystemEvents.PowerModeChanged += PowerModeChanged;
         SystemEvents.SessionSwitch += SessionSwitch;
+        timer.Tick += (_, _) => CheckDesktop();
         ApplyKeepAwake();
         if (showSettings)
         {
@@ -56,8 +63,6 @@ sealed class WallpaperContext : ApplicationContext
             if (!BrowserRuntime.IsAvailable) OfferBrowserRuntime();
         }
         Render();
-        timer.Tick += (_, _) => CheckDesktop();
-        timer.Start();
     }
 
     private void ShowSettings(SettingsTab? tab = null)
@@ -105,18 +110,28 @@ sealed class WallpaperContext : ApplicationContext
     }
 
     private WallpaperActivity GetActivity() => WallpaperPlan.Activity(desired.Enabled, sessionLocked,
-        desired.PauseOnBattery, SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline);
+        desired.PauseOnBattery, desired.PauseOnBattery && SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline);
+
+    private void DisplaySettingsChanged(object? sender, EventArgs args) => PostToUi(() => CheckDesktop());
+
+    private void PageHandleDestroyed(object? sender, EventArgs args) => PostToUi(() =>
+    {
+        // Don't dispose the page inside its own native destruction callback.
+        if (sender is BrowserSurface page && pages.Contains(page)) CheckDesktop(forceReload: true);
+    });
 
     private void PowerModeChanged(object sender, PowerModeChangedEventArgs args) => PostToUi(() =>
     {
-        if (args.Mode is PowerModes.Resume or PowerModes.StatusChange) CheckDesktop(forceReload: args.Mode == PowerModes.Resume);
+        if (args.Mode == PowerModes.Resume) CheckDesktop(forceReload: true);
+        else if (args.Mode == PowerModes.StatusChange && GetActivity() != lastActivity) CheckDesktop();
     });
 
     private void SessionSwitch(object sender, SessionSwitchEventArgs args) => PostToUi(() =>
     {
         if (args.Reason is not (SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)) return;
         sessionLocked = args.Reason == SessionSwitchReason.SessionLock;
-        Render();
+        if (sessionLocked) Render();
+        else CheckDesktop();
     });
 
     private void PostToUi(Action action)
@@ -132,10 +147,20 @@ sealed class WallpaperContext : ApplicationContext
         }
     }
 
+    private void RetryDesktop()
+    {
+        // Retry a restarting shell promptly, then back off if it stays unavailable.
+        timer.Interval = nextRecovery;
+        nextRecovery = Math.Min(HealthInterval, nextRecovery * 2);
+    }
+
     private async void Render()
     {
+        if (exiting) return;
         ClearWallpaper();
         lastActivity = GetActivity();
+        timer.Interval = HealthInterval;
+        timer.Enabled = lastActivity == WallpaperActivity.Ready;
         if (lastActivity != WallpaperActivity.Ready)
         {
             settings.SetStatus(lastActivity switch
@@ -157,6 +182,7 @@ sealed class WallpaperContext : ApplicationContext
         target = DesktopTarget.Find();
         if (target is null)
         {
+            RetryDesktop();
             settings.SetStatus("Webby couldn’t connect to the Windows desktop. Your regular wallpaper is still in use.");
             return;
         }
@@ -208,12 +234,14 @@ sealed class WallpaperContext : ApplicationContext
                 var page = new BrowserSurface(target);
                 pages.Add(page);
                 page.Place(surface);
+                page.HandleDestroyed += PageHandleDestroyed;
                 string name = layout == WallpaperLayout.Span ? "All spanned displays"
                     : $"Display {Array.IndexOf(connected, selected[index]) + 1}";
                 settings.AddPage(name, page);
                 _ = page.BrowseAsync(size => movie?.Address ?? Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
                     layout, environment, settings.SetStatus, movie);
             }
+            nextRecovery = RecoveryInterval;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -225,6 +253,7 @@ sealed class WallpaperContext : ApplicationContext
         catch (Win32Exception)
         {
             ClearWallpaper();
+            RetryDesktop();
             settings.SetStatus("Webby couldn’t place the wallpaper behind the desktop icons. Your regular wallpaper is still in use.");
         }
     }
@@ -235,7 +264,11 @@ sealed class WallpaperContext : ApplicationContext
         preparing?.Dispose();
         preparing = null;
         settings.ClearPages();
-        foreach (BrowserSurface page in pages) page.Dispose();
+        foreach (BrowserSurface page in pages)
+        {
+            page.HandleDestroyed -= PageHandleDestroyed;
+            page.Dispose();
+        }
         pages.Clear();
         target = null;
     }
@@ -255,6 +288,7 @@ sealed class WallpaperContext : ApplicationContext
         if (disposing)
         {
             exiting = true;
+            SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
             SystemEvents.PowerModeChanged -= PowerModeChanged;
             SystemEvents.SessionSwitch -= SessionSwitch;
             timer.Dispose();

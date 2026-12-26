@@ -71,7 +71,7 @@ extension AppState {
 			// TODO: DRY this up with the one in SSWebView when everything is in SwiftUI.
 			if
 				let website = webViewController.website,
-				let url = webViewController.webView.url?.normalized(),
+				let url = webViewController.loadedWebView?.url?.normalized(),
 				website.url.normalized() != url
 			{
 				let menuItem = menu.addCallbackItem("Update Website to Current") {
