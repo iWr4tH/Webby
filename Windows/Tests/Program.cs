@@ -350,3 +350,4 @@ Expect(edits.RememberLayout(true, auto, [hd[0]], []).MotionDisplays!.Single() ==
 Expect(edits.RememberLayout(true, auto, [hd[1]], ["2"]).MotionDisplays!.Single() == "2",
     "Disconnecting the other displays does not silently opt into follow-all.");
 Console.WriteLine("Gallery geometry and independent source drafts passed.");
+await MotionCoverageTests.RunAsync();

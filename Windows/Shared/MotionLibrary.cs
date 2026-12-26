@@ -256,14 +256,31 @@ sealed class MotionLibrary(string root)
         <script>
         const request = location.search;
         const video = document.querySelector('video');
+        let covered = false;
+        // Gallery pages have a request suffix and always play independently.
+        if (!request) window.webbySetCovered = value => {
+            covered = value;
+            if (covered) video.pause();
+            else if (video.paused) {
+                const source = video.src;
+                video.play().catch(error => {
+                    if (!covered && video.src === source && !video.error && error.name !== 'AbortError')
+                        document.title = 'Unavailable';
+                });
+            }
+            return video.paused === covered;
+        };
         let fallback = USE_FALLBACK;
         video.onerror = () => {
             if (!fallback) { document.title = 'Unavailable' + request; return; }
             fallback = false;
             video.src = 'fallback.mp4';
         };
-        video.onplaying = () => document.title = (video.videoWidth > 0 && video.videoHeight > 0
-            ? 'Playing ' + video.videoWidth + 'x' + video.videoHeight : 'Unavailable') + request;
+        video.onplaying = () => {
+            document.title = (video.videoWidth > 0 && video.videoHeight > 0
+                ? 'Playing ' + video.videoWidth + 'x' + video.videoHeight : 'Unavailable') + request;
+            if (covered) video.pause(); // A fallback can start while still covered.
+        };
         video.src = 'loop.mp4';
         </script></html>
         """;

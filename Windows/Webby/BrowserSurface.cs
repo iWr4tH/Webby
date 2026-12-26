@@ -13,12 +13,35 @@ sealed class BrowserSurface : Form
     private Action<MoviePage>? changePreview;
     private Action<Size>? previewReady;
     private Action<string, bool>? previewError;
+    private MovieVisibility? movieVisibility;
     private readonly PageRecovery recovery = new();
     private readonly System.Windows.Forms.Timer retry = new();
     private Uri? requestedAddress;
     private ulong navigation;
     internal string Health { get; private set; } = "Loading…";
     internal bool CanReload => requestedAddress is not null && !IsDisposed;
+
+    internal void SetMovieCovered(bool covered)
+    {
+        if (movieVisibility != null) _ = movieVisibility.SetCovered(covered);
+    }
+
+    private async Task<bool> SetVideoPausedAsync(string address, bool pause)
+    {
+        if (IsDisposed || Disposing || controller == null || desktop == null || saver) return false;
+        try
+        {
+            var view = controller.CoreWebView2;
+            if (view.Source != address) return false;
+            string script = pause ? "window.webbySetCovered(true)" : "window.webbySetCovered(false)";
+            return await view.ExecuteScriptAsync(script) == "true";
+        }
+        catch (Exception error) when (error is InvalidOperationException or OperationCanceledException
+            or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
 
     internal void ReloadPage()
     {
@@ -29,6 +52,7 @@ sealed class BrowserSurface : Form
     private void Navigate()
     {
         if (IsDisposed || controller is null || requestedAddress is null) return;
+        movieVisibility?.Reset();
         retry.Stop();
         try
         {
@@ -164,7 +188,15 @@ sealed class BrowserSurface : Form
                 updateAddress?.Invoke();
             };
         }
-        if (movie is not null) message = "Loading video…";
+        if (movie is not null)
+        {
+            message = "Loading video…";
+            if (desktop != null && !saver && movie.Address.Query.Length == 0)
+            {
+                string address = movie.Address.AbsoluteUri;
+                movieVisibility = new MovieVisibility(pause => SetVideoPausedAsync(address, pause));
+            }
+        }
         if (environment is null || addressForViewport(ClientSize) is null)
         {
             ShowStatus(saver ? "Choose a website in Webby’s screen saver settings." : "Choose a website in Webby.");
@@ -205,6 +237,7 @@ sealed class BrowserSurface : Form
                         return;
                     }
                     Health = $"Playing {size.Width}x{size.Height}";
+                    if (movieVisibility != null) _ = movieVisibility.Playing();
                     previewReady?.Invoke(size);
                 };
             }
@@ -226,6 +259,7 @@ sealed class BrowserSurface : Form
                     : !string.Equals(args.Uri, movie.Address.AbsoluteUri, StringComparison.Ordinal);
                 if (IsDisposed || args.Cancel) return;
                 navigation = args.NavigationId;
+                movieVisibility?.Reset();
                 retry.Stop();
                 Health = "Loading…";
             };
@@ -301,6 +335,7 @@ sealed class BrowserSurface : Form
     private void ShowStatus(string status)
     {
         if (IsDisposed) return;
+        movieVisibility?.Reset();
         retry.Stop();
         Health = "Failed";
         message = status;
@@ -332,6 +367,8 @@ sealed class BrowserSurface : Form
     {
         if (disposing)
         {
+            movieVisibility?.Reset();
+            movieVisibility = null;
             retry.Dispose();
             updateAddress = null;
             changePreview = null;

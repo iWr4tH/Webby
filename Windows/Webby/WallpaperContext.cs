@@ -19,6 +19,7 @@ sealed class WallpaperContext : ApplicationContext
     private Display[] connected = Displays.Connected();
     private WallpaperSettings desired = Preferences.Wallpaper();
     private DesktopTarget? target;
+    private DesktopCoverage? coverage;
     private CancellationTokenSource? preparing;
     private bool exiting;
     private bool sessionLocked;
@@ -107,6 +108,7 @@ sealed class WallpaperContext : ApplicationContext
         if (activity != lastActivity || activity == WallpaperActivity.Ready && (forceReload || changed || target?.IsAlive != true
                 || pages.Any(page => !page.IsHandleCreated || !Native.IsWindow(page.Handle))))
             Render();
+        else coverage?.Refresh();
     }
 
     private WallpaperActivity GetActivity() => WallpaperPlan.Activity(desired.Enabled, sessionLocked,
@@ -241,6 +243,7 @@ sealed class WallpaperContext : ApplicationContext
                 _ = page.BrowseAsync(size => movie?.Address ?? Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
                     layout, environment, settings.SetStatus, movie);
             }
+            if (moving && target != null) coverage = DesktopCoverage.Start(target, plan, pages.ToArray());
             nextRecovery = RecoveryInterval;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -260,6 +263,8 @@ sealed class WallpaperContext : ApplicationContext
 
     private void ClearWallpaper()
     {
+        coverage?.Dispose();
+        coverage = null;
         preparing?.Cancel();
         preparing?.Dispose();
         preparing = null;
