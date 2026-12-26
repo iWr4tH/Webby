@@ -180,11 +180,14 @@ struct MotionTests {
 			guard shared.rate == 0 else { fatalError("All three panes are covered but playback continued") }
 			try await Task.sleep(for: .milliseconds(250))
 			precondition(abs(shared.currentTime().seconds - paused) < 0.02)
+			precondition(layers.prefix(2).allSatisfy { $0.player == nil })
 			panels[0].exposed = true
 			try await Task.sleep(for: .milliseconds(300))
-			precondition(layers.allSatisfy { $0.player === shared })
+			precondition(layers[0].player === shared && layers[0].isReadyForDisplay)
+			precondition(layers[1].player == nil)
 			precondition(shared.rate > 0 && shared.currentTime().seconds > paused + 0.06)
 			for panel in panels { panel.exposed = true }
+			precondition(layers.allSatisfy { $0.player === shared })
 			let detached = layers[1]
 			slices[1].stop()
 			precondition(shared.rate > 0 && detached.player == nil && layers[1] !== detached && layers[1].player == nil)

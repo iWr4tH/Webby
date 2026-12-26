@@ -63,21 +63,23 @@ final class MotionPlayback {
 	private func updatePlayback() {
 		guard let queue else { return }
 		let needed = !visibleLayers.allObjects.isEmpty
+		if needed != playing {
+			playing = needed
+			if needed { queue.play() } else { queue.pause() }
+		}
 		updateConnections(to: queue, playing: needed)
-		guard needed != playing else { return }
-		playing = needed
-		if needed { queue.play() } else { queue.pause() }
 	}
 
 	// AVPlayer still delivers frames to covered layers while a sibling plays.
-	// Give short window transitions time to finish. A paused queue costs no
-	// ongoing frame delivery, so keep all of its slices ready to resume.
+	// Give short window transitions time to finish. When the last slice
+	// pauses, leave disconnected outputs alone until they become visible.
 	private func updateConnections(to queue: AVQueuePlayer, playing: Bool) {
 		disconnectTask?.cancel()
 		disconnectTask = nil
+		guard playing else { return }
 		var hasCoveredOutput = false
 		for layer in layers.allObjects {
-			if !playing || visibleLayers.contains(layer) {
+			if visibleLayers.contains(layer) {
 				if layer.player == nil { layer.player = queue }
 			} else if layer.player != nil {
 				hasCoveredOutput = true
