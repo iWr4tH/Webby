@@ -1,6 +1,18 @@
 import AVFoundation
 import Cocoa
 
+// Exercise the real AppKit notification path without depending on which other
+// apps or Spaces happen to cover a test window.
+private final class SimulatedWindow: NSWindow {
+	var exposed = true {
+		didSet {
+			NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self)
+		}
+	}
+
+	override var occlusionState: NSWindow.OcclusionState { exposed ? [.visible] : [] }
+}
+
 @main
 struct MotionTests {
 	@MainActor
@@ -42,7 +54,7 @@ struct MotionTests {
 		precondition(FileManager.default.fileExists(atPath: original.url.path))
 		print("Import, lookup, rejection and removal passed.")
 
-		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 360),
+		let window = SimulatedWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 360),
 			styleMask: .borderless, backing: .buffered, defer: false)
 		let view = MotionView(frame: window.contentView!.bounds)
 		window.contentView = view
@@ -83,7 +95,7 @@ struct MotionTests {
 		}
 		// Three simulated displays with one common canvas and one decoder.
 		let panels = (0..<3).map { _ in
-			NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 180),
+			SimulatedWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 180),
 				styleMask: .borderless, backing: .buffered, defer: false)
 		}
 		defer { for panel in panels { panel.contentView = nil } }
@@ -134,6 +146,19 @@ struct MotionTests {
 			}
 			print("Three layers ready for \(slices[0].playback!.movie.lastPathComponent), time \(shared.currentTime().seconds)")
 			precondition(shared.currentTime().seconds > 0.25)
+			for panel in panels.prefix(2) { panel.exposed = false }
+			precondition(shared.rate > 0)
+			panels[2].exposed = false
+			try await Task.sleep(for: .milliseconds(450))
+			let paused = shared.currentTime().seconds
+			guard shared.rate == 0 else { fatalError("All three panes are covered but playback continued") }
+			try await Task.sleep(for: .milliseconds(250))
+			precondition(abs(shared.currentTime().seconds - paused) < 0.02)
+			panels[0].exposed = true
+			try await Task.sleep(for: .milliseconds(300))
+			precondition(layers.allSatisfy { $0.player === shared })
+			precondition(shared.rate > 0 && shared.currentTime().seconds > paused + 0.06)
+			for panel in panels { panel.exposed = true }
 			let detached = layers[1]
 			slices[1].stop()
 			precondition(shared.rate > 0 && detached.player == nil && layers[1] !== detached && layers[1].player == nil)
@@ -178,8 +203,16 @@ struct MotionTests {
 		let repeated = layers[0].player!
 		precondition(repeated === layers[2].player && repeated !== layers[1].player)
 		precondition(group.playback(for: [high[0]]) !== slices[1].playback)
+		panels[1].exposed = false
+		try await Task.sleep(for: .milliseconds(450))
+		precondition(repeated.rate > 0 && layers[1].player?.rate == 0)
+		panels[1].exposed = true
+		panels[2].exposed = false
 		slices[0].stop()
-		precondition(layers[2].player === repeated)
+		try await Task.sleep(for: .milliseconds(450))
+		precondition(layers[2].player === repeated && repeated.rate == 0)
+		panels[2].exposed = true
+		precondition(repeated.rate > 0)
 		var reconnect = MotionPlaybackGroup()
 		let survivor = reconnect.playback(for: standard, reusing: slices[2].playback)
 		slices[0].play(sources: standard, sharing: reconnect.playback(for: standard))
@@ -211,13 +244,29 @@ struct MotionTests {
 		}
 		precondition(reported && view.playback?.failed == true)
 		view.stop()
+		window.exposed = false
 		view.play(sources: [invalid, fallback])
 		for _ in 0..<120 {
 			if view.playback?.movie == fallback && (view.layer as? AVPlayerLayer)?.isReadyForDisplay == true { break }
 			try await Task.sleep(for: .milliseconds(50))
 		}
 		precondition(view.playback?.movie == fallback && (view.layer as? AVPlayerLayer)?.isReadyForDisplay == true)
+		let covered = (view.layer as! AVPlayerLayer).player!
+		precondition(covered.rate == 0)
+		window.exposed = true
+		precondition(covered.rate > 0)
+		let workspace = NSWorkspace.shared.notificationCenter
+		workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+		precondition(covered.rate == 0)
+		window.contentView = nil
+		window.exposed = false
+		workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+		window.contentView = view
+		precondition(covered.rate == 0)
+		window.exposed = true
+		precondition(covered.rate > 0)
 		view.stop()
+		print("Occlusion, resume, hidden fallback, sleep and wake passed.")
 		print("Shared panorama, reconnection, fallback and cleanup passed.")
 	}
 }

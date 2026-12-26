@@ -29,6 +29,8 @@ final class MotionPlayback {
 	private var status: NSKeyValueObservation?
 	private var itemStatus: NSKeyValueObservation?
 	private let layers = NSHashTable<AVPlayerLayer>.weakObjects()
+	private let visibleLayers = NSHashTable<AVPlayerLayer>.weakObjects()
+	private var playing = false
 	var onFailure: (() -> Void)?
 	private(set) var failed = false
 
@@ -52,7 +54,17 @@ final class MotionPlayback {
 		itemStatus = queue.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self, weak queue] player, _ in
 			if player.currentItem?.status == .failed { Task { @MainActor in self?.fallBack(from: queue) } }
 		}
-		queue.play()
+		updatePlayback()
+	}
+
+	// A panorama can have one layer per display, and matching Repeat sources
+	// can share a queue. An occluded slice must never pause a visible sibling.
+	private func updatePlayback() {
+		guard let queue else { return }
+		let needed = !visibleLayers.allObjects.isEmpty
+		guard needed != playing else { return }
+		playing = needed
+		if needed { queue.play() } else { queue.pause() }
 	}
 
 	private func fallBack(from sender: AVQueuePlayer?) {
@@ -68,20 +80,34 @@ final class MotionPlayback {
 		start()
 	}
 
-	func attach(_ layer: AVPlayerLayer) {
+	func attach(_ layer: AVPlayerLayer, visible: Bool) {
 		layers.add(layer)
-		if let queue { layer.player = queue } else { start() }
+		if visible { visibleLayers.add(layer) }
+		if let queue {
+			layer.player = queue
+			updatePlayback()
+		} else {
+			start()
+		}
+	}
+
+	func setVisible(_ visible: Bool, for layer: AVPlayerLayer) {
+		guard layers.contains(layer), visibleLayers.contains(layer) != visible else { return }
+		if visible { visibleLayers.add(layer) } else { visibleLayers.remove(layer) }
+		updatePlayback()
 	}
 
 	func detach(_ layer: AVPlayerLayer) {
 		layer.player = nil
 		layers.remove(layer)
-		if layers.allObjects.isEmpty { stop() }
+		visibleLayers.remove(layer)
+		if layers.allObjects.isEmpty { stop() } else { updatePlayback() }
 	}
 
 	private func stop() {
 		status = nil
 		itemStatus = nil
+		playing = false
 		queue?.pause()
 		looper?.disableLooping()
 		looper = nil
@@ -91,7 +117,62 @@ final class MotionPlayback {
 	}
 }
 
-final class MotionView: NSView {
+/// AppKit reports coverage and Space switches without scanning other windows.
+/// A gallery preview follows its own window independently of the desktop.
+class MotionSurfaceView: NSView {
+	private var screensSleeping = false
+
+	var playbackVisible: Bool {
+		!screensSleeping && !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
+	}
+
+	override init(frame: NSRect) {
+		super.init(frame: frame)
+		// Keep observing through a temporary detach, including a wake that
+		// occurs while a display is being rearranged.
+		for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+			NSWorkspace.shared.notificationCenter.addObserver(
+				self, selector: #selector(screenPowerChanged(_:)), name: name, object: nil
+			)
+		}
+	}
+
+	required init?(coder: NSCoder) { nil }
+
+	override func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		let center = NotificationCenter.default
+		let changed = NSWindow.didChangeOcclusionStateNotification
+		center.removeObserver(self, name: changed, object: nil)
+		if let window {
+			center.addObserver(self, selector: #selector(occlusionChanged(_:)), name: changed, object: window)
+		}
+		refreshVisibility()
+	}
+
+	@objc private func occlusionChanged(_ event: Notification) {
+		refreshVisibility()
+	}
+
+	override func viewDidHide() {
+		super.viewDidHide()
+		refreshVisibility()
+	}
+
+	override func viewDidUnhide() {
+		super.viewDidUnhide()
+		refreshVisibility()
+	}
+
+	@objc private func screenPowerChanged(_ event: Notification) {
+		screensSleeping = event.name == NSWorkspace.screensDidSleepNotification
+		refreshVisibility()
+	}
+
+	func refreshVisibility() {}
+}
+
+final class MotionView: MotionSurfaceView {
 	private var playerLayer = MotionView.makePlayerLayer()
 	private(set) var playback: MotionPlayback?
 
@@ -120,7 +201,11 @@ final class MotionView: NSView {
 		stop()
 		guard !sources.isEmpty else { return }
 		playback = shared ?? MotionPlayback(sources)
-		playback?.attach(playerLayer)
+		playback?.attach(playerLayer, visible: playbackVisible)
+	}
+
+	override func refreshVisibility() {
+		playback?.setVisible(playbackVisible, for: playerLayer)
 	}
 
 	func stop() {
@@ -218,7 +303,7 @@ struct MotionPreviewRequest: Equatable {
 /// Owns just the visible preview. Keep playback separate from the desktop even
 /// when the same movie is selected, and never seek on a window resize.
 @MainActor
-private final class PreviewCanvas: NSView {
+private final class PreviewCanvas: MotionSurfaceView {
 	private var request: MotionPreviewRequest?
 	private var load: Task<Void, Never>?
 	private var movies = [(AVPlayerLayer, MotionPlayback)]()
@@ -254,12 +339,18 @@ private final class PreviewCanvas: NSView {
 							report(true)
 						}
 					})
-					playback.attach(video)
+					playback.attach(video, visible: playbackVisible)
 				}
 				needsLayout = true
 			} catch {
 				if !Task.isCancelled { report(false) }
 			}
+		}
+	}
+
+	override func refreshVisibility() {
+		for (video, playback) in movies {
+			playback.setVisible(playbackVisible, for: video)
 		}
 	}
 
