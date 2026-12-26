@@ -114,13 +114,17 @@ sealed class SettingsForm : Form
         {
             using var dialog = new MotionGallery(stored.MotionId);
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            SwitchSource(dialog.Selection.Id, (layout.SelectedItem as LayoutChoice)?.Value ?? stored.Layout);
+            bool enteringMotion = motionId == null;
+            SwitchSource(dialog.Selection.Id, enteringMotion ? stored.MotionLayout :
+                (layout.SelectedItem as LayoutChoice)?.Value ?? stored.MotionLayout);
+            if (enteringMotion) PopulateDisplays(connected, stored.MotionDisplays ?? AllIds(connected));
             enabled.Checked = true;
             ApplyWallpaper();
         };
         useWebsite.Click += (_, _) =>
         {
             SwitchSource(null, stored.Layout);
+            PopulateDisplays(connected, stored.Displays);
             SetStatus("Choose a website and click Apply.");
             address.Focus();
         };
@@ -278,8 +282,10 @@ sealed class SettingsForm : Form
         movieName.Text = id == null ? "Website" : Preferences.Movies.Find(id)?.Title ?? "Video unavailable";
         var selected = MotionLibrary.Effective(previous, id);
         layout.Items.Clear();
+        if (id != null) layout.Items.Add(new LayoutChoice(WallpaperLayout.Automatic, true));
         foreach (var value in Enum.GetValues<WallpaperLayout>())
-            if (MotionLibrary.Effective(value, id) == value) layout.Items.Add(new LayoutChoice(value, id != null));
+            if (value != WallpaperLayout.Automatic && MotionLibrary.Effective(value, id) == value)
+                layout.Items.Add(new LayoutChoice(value, id != null));
         layout.SelectedItem = new LayoutChoice(selected, id != null);
         if (layout.SelectedIndex < 0) layout.SelectedIndex = 0;
         UpdateEnabledControls();
@@ -297,7 +303,8 @@ sealed class SettingsForm : Form
         }
         var checkedIds = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var available = connected.Select(display => display.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var ids = stored.Displays.Where(id => !available.Contains(id) || checkedIds.Contains(id))
+        var previousIds = motionId == null ? stored.Displays : stored.MotionDisplays ?? [];
+        var ids = previousIds.Where(id => !available.Contains(id) || checkedIds.Contains(id))
             .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (enabled.Checked && !WallpaperPlan.HasDisplaySelection(ids))
@@ -318,8 +325,10 @@ sealed class SettingsForm : Form
         {
             Address = value,
             MotionId = motionId,
-            Layout = MotionLibrary.Effective(stored.Layout, motionId) == selectedLayout ? stored.Layout : selectedLayout,
-            Displays = ids,
+            MotionLayout = motionId == null ? stored.MotionLayout : selectedLayout,
+            MotionDisplays = motionId == null ? stored.MotionDisplays : checkedIds.SetEquals(available) ? null : ids,
+            Layout = motionId == null ? selectedLayout : stored.Layout,
+            Displays = motionId == null ? ids : stored.Displays,
             Enabled = enabled.Checked,
             DisplayWebsites = pendingDisplayWebsites,
             PauseOnBattery = pauseOnBattery.Checked
@@ -345,11 +354,11 @@ sealed class SettingsForm : Form
         stored = current;
         pendingDisplayWebsites = current.DisplayWebsites;
         address.Text = current.Address;
-        SwitchSource(current.MotionId, current.Layout);
+        SwitchSource(current.MotionId, current.MotionId == null ? current.Layout : current.MotionLayout);
         enabled.Checked = current.Enabled;
         pauseOnBattery.Checked = current.PauseOnBattery;
         keepAwake.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<KeepAwake>(), current.KeepAwake));
-        PopulateDisplays(screens, current.Displays);
+        PopulateDisplays(screens, current.MotionId == null ? current.Displays : current.MotionDisplays ?? AllIds(screens));
         UpdateEnabledControls();
     }
 
@@ -413,11 +422,15 @@ sealed class SettingsForm : Form
         }
     }
 
+    private static string[] AllIds(Display[] screens) => screens.Select(screen => screen.Id).ToArray();
+
     internal void UpdateDisplays(Display[] screens)
     {
+        var saved = motionId == null ? stored.Displays : stored.MotionDisplays;
+        bool followAll = saved == null && displays.CheckedItems.Count == connected.Length;
         var selected = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id)
-            .Concat(stored.Displays.Where(id => !connected.Any(display => display.Id == id))).ToArray();
-        PopulateDisplays(screens, selected);
+            .Concat((saved ?? []).Where(id => !connected.Any(display => display.Id == id))).ToArray();
+        PopulateDisplays(screens, followAll ? AllIds(screens) : selected);
         saver.UpdateDisplays(screens);
     }
 
@@ -454,6 +467,7 @@ sealed class SettingsForm : Form
             displayWebsites.Enabled = false;
             help.Text = value switch
             {
+                WallpaperLayout.Automatic => "Span a row of landscape displays. Other arrangements show a scene on each display.",
                 WallpaperLayout.Normal => "Fill the first checked display with a silent video loop.",
                 WallpaperLayout.Span => "Fill the combined area of all checked displays with one scene.",
                 _ => "Fill each checked display with the same scene."
@@ -468,6 +482,7 @@ sealed class SettingsForm : Form
     {
         public string Title => Value switch
         {
+            WallpaperLayout.Automatic => "Automatic",
             WallpaperLayout.Normal => "One display",
             WallpaperLayout.Repeat => Moving ? "Each display" : "Each display (choose a website per display)",
             WallpaperLayout.Span => Moving ? "Span across displays" : "Span one website across the displays",

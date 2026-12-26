@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 @main
 struct WallpaperLayoutTests {
@@ -15,5 +16,29 @@ struct WallpaperLayoutTests {
 			precondition(layout.assignedWebsiteID(for: UUID(), assignments: assignments) == nil)
 		}
 		print("Wallpaper website selection tests passed.")
+
+		let hd = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+		let left = hd.offsetBy(dx: -1920, dy: 0)
+		let right = hd.offsetBy(dx: 1920, dy: 0)
+		let row = [right, left, hd]
+		precondition(WallpaperLayout.automatic.resolved(frames: [hd]) == .normal)
+		precondition(WallpaperLayout.automatic.resolved(frames: row) == .span)
+		precondition(WallpaperLayout.automatic.resolved(frames: [left, hd]) == .span)
+		precondition(WallpaperLayout.automatic.resolved(frames: [left, right]) == .repeated)
+		precondition(WallpaperLayout.automatic.resolved(frames: [hd, right.offsetBy(dx: 0, dy: 100)]) == .span)
+		precondition(WallpaperLayout.automatic.resolved(frames: [hd, hd.offsetBy(dx: 0, dy: 1080)]) == .repeated)
+		precondition(WallpaperLayout.automatic.resolved(frames: [hd, CGRect(x: 1920, y: 0, width: 1080, height: 1920)]) == .repeated)
+		precondition(WallpaperLayout.automatic.resolved(frames: row, importedAspect: 16.0 / 9) == .repeated)
+		precondition(WallpaperLayout.automatic.resolved(frames: row, importedAspect: 5.3) == .span)
+		precondition(WallpaperLayout.span.resolved(frames: row, importedAspect: 16.0 / 9) == .span)
+		precondition(WallpaperLayout.normal.resolved(frames: row) == .normal)
+		precondition(MotionFormat.best(for: hd.size) == .hd)
+		precondition(MotionFormat.best(for: hd.size, scale: 2) == .uhd)
+		precondition(MotionFormat.best(for: CGSize(width: 3840, height: 900)) == .compact)
+		for size in [CGSize(width: 6000, height: 1800), CGSize(width: 5760, height: 1080),
+			CGSize(width: 7680, height: 1440), CGSize(width: 3840, height: 1080)] {
+			precondition(MotionFormat.best(for: size) == .wide)
+		}
+		print("Automatic display layout and resolution selection passed.")
 	}
 }

@@ -55,6 +55,9 @@ final class AppState: ObservableObject {
 
 	var showingMovie: Bool { Defaults[.motionID] != nil }
 	@Published private(set) var motionError: String?
+	@Published private(set) var motionSummary = ""
+	private var spanFormat: MotionFormat?
+	private var individualFormats = [UUID: MotionFormat]()
 
 	var isBrowsingMode = false {
 		didSet {
@@ -197,7 +200,6 @@ final class AppState: ObservableObject {
 	}
 
 	func refreshWallpaperLayout() {
-		let layout = Defaults[.wallpaperLayout].effective(moving: showingMovie)
 		let screens = WallpaperLayout.selectedScreens
 
 		guard let first = screens.first else {
@@ -215,6 +217,28 @@ final class AppState: ObservableObject {
 		primaryDisplayID = first.uuid
 		let frames = screens.map(WallpaperLayout.frame(for:))
 		let spanGeometry = WallpaperGeometry(frames: frames)
+		let clip = Defaults[.motionID].flatMap { MotionLibrary.current.clip(id: $0) }
+		let layout = showingMovie
+			? Defaults[.motionLayout].resolved(frames: frames, importedAspect: clip?.importedAspect)
+			: Defaults[.wallpaperLayout]
+		let scale = screens.map(\.backingScaleFactor).max() ?? 1
+		spanFormat = layout == .span ? .best(for: spanGeometry.bounds.size, scale: scale) : nil
+		individualFormats.removeAll()
+		for screen in screens {
+			guard let id = screen.uuid else { continue }
+			individualFormats[id] = .best(for: WallpaperLayout.frame(for: screen).size, scale: screen.backingScaleFactor)
+		}
+		if showingMovie {
+			let size = layout == .span ? spanGeometry.bounds.size : frames[0].size
+			let uniform = Set(screens.map(\.backingScaleFactor)).count == 1
+			let ratio = layout == .span ? scale : first.backingScaleFactor
+			let pixels = "\(Int(size.width * ratio)) × \(Int(size.height * ratio))"
+			switch layout {
+			case .span: motionSummary = "Spanning \(screens.count) displays" + (uniform ? " · \(pixels)" : " · mixed scales")
+			case .normal: motionSummary = "One display · \(pixels)"
+			default: motionSummary = "Filling each display separately"
+			}
+		}
 		isSpanSplitAcrossWindows = layout == .span && WallpaperGeometry.spansWithWindowPerDisplay(
 			scales: screens.map(\.backingScaleFactor),
 			displaysHaveSeparateSpaces: NSScreen.screensHaveSeparateSpaces
@@ -231,9 +255,6 @@ final class AppState: ObservableObject {
 
 		let additionalScreens = layout == .normal || (layout == .span && !isSpanSplitAcrossWindows) ? [] : Array(screens.dropFirst())
 		let additionalIDs = Set(additionalScreens.compactMap(\.uuid))
-		let spanChanged = isSpanSplitAcrossWindows && (
-			additionalIDs != Set(secondarySurfaces.keys) || spanViewport != spanGeometry.bounds.size
-		)
 
 		for id in Array(secondarySurfaces.keys) where !additionalIDs.contains(id) {
 			let removed = secondarySurfaces.removeValue(forKey: id)
@@ -267,7 +288,7 @@ final class AppState: ObservableObject {
 		var pages = secondarySurfaces.mapValues(\.controller)
 		if let primaryDisplayID { pages[primaryDisplayID] = webViewController }
 		activePages = showingMovie ? [:] : pages
-		loadUserURL(force: showingMovie && spanChanged)
+		loadUserURL(force: false)
 		for window in wallpaperWindows where !window.isVisible {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])
 			window.orderBack(self)
@@ -298,21 +319,25 @@ final class AppState: ObservableObject {
 			recreateOnEnable = true
 			let clip = MotionLibrary.current.clip(id: id)
 			statusItemButton.toolTip = clip?.title
-			func display(on window: DesktopWindow, using controller: WebViewController) {
+			var shared: MotionPlayback?
+			func display(on window: DesktopWindow, using controller: WebViewController, displayID: UUID?) {
+				let format = spanFormat ?? displayID.flatMap { individualFormats[$0] } ?? .hd
+				let sources = clip?.sources(for: format) ?? []
 				if controller.requestedURL?.absoluteString != "about:blank" {
 					controller.loadURL("about:blank")
 				}
-				guard let clip, FileManager.default.isReadableFile(atPath: clip.url.path) else {
+				guard let source = sources.first, FileManager.default.isReadableFile(atPath: source.path) else {
 					window.setWebView(controller.webView)
 					motionError = "Video unavailable. Choose another wallpaper."
 					return
 				}
 				if force { window.stopMovie() }
-				window.showMovie(clip.url)
+				let playback = window.showMovie(sources, sharing: shared)
+				if isSpanSplitAcrossWindows { shared = playback }
 			}
-			display(on: desktopWindow, using: webViewController)
-			for surface in secondarySurfaces.values {
-				display(on: surface.window, using: surface.controller)
+			display(on: desktopWindow, using: webViewController, displayID: primaryDisplayID)
+			for (id, surface) in secondarySurfaces {
+				display(on: surface.window, using: surface.controller, displayID: id)
 			}
 			return
 		}

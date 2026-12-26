@@ -3,7 +3,13 @@ using System.Text.Json;
 namespace Webby;
 
 record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displays, bool Enabled, Dictionary<string, string>? DisplayWebsites = null,
-    bool PauseOnBattery = false, KeepAwake KeepAwake = KeepAwake.Off, string? MotionId = null);
+    bool PauseOnBattery = false, KeepAwake KeepAwake = KeepAwake.Off, string? MotionId = null,
+    WallpaperLayout MotionLayout = WallpaperLayout.Automatic, string[]? MotionDisplays = null)
+{
+    internal Display[] Selected(Display[] available) =>
+        MotionId != null && MotionDisplays == null ? available : WallpaperPlan.Select(available,
+            MotionId != null ? MotionDisplays! : Displays ?? []);
+}
 record SaverSettings(string Address, bool Span = false, Dictionary<string, string>? DisplayWebsites = null);
 
 static class Preferences

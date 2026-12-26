@@ -12,7 +12,11 @@ Open **Webby.exe**. On the **Wallpaper** tab, choose **Moving Wallpapers…**. P
 
 **Import MP4…** copies a video into Webby’s local library. For both platforms, choose H.264 MP4. Webby mutes imported audio. Canceling a preview leaves your imports in the library. Choose another wallpaper before using **Remove…** to discard a copy. Your original stays untouched.
 
-Use **One display**, **Each display** or **Span across displays**. The video fills its area and crops as needed. Separate players can drift slightly between displays. **Set Wallpaper** also enables the wallpaper. For later layout changes or to return to websites with **Use Website**, click **Apply**. Your website assignments and screen saver settings stay separate.
+**Automatic** is the default for moving wallpapers. It follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture. Choose **Preview three displays** in the gallery to see how a built-in scene looks across three 16∶9 monitors. The two dividers only appear in the preview.
+
+The player scales uniformly to fill the screen and trims the edges when the proportions differ. For example, three 2560 × 1440 displays show a centered 7680 × 1440 section of the 7680 × 1800 panorama. A 6000 × 1800 desktop keeps the full height. A smaller video with the same proportions is available if the larger version cannot play.
+
+Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. Click **Apply** after changing your layout or choosing **Use Website**. Website and screen saver selections stay separate.
 
 ### Website wallpapers
 

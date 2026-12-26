@@ -8,6 +8,7 @@ sealed class MotionGallery : Form
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(600, 0), UseMnemonic = false };
     private readonly ComboBox imports = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 295, AccessibleName = "My videos" };
     private readonly Button remove = new() { Text = "Remove…", AutoSize = true };
+    private readonly CheckBox previewRow = new() { Text = "Preview three displays", AutoSize = true };
     private readonly Button apply = new() { Text = "Set Wallpaper", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };
     private readonly Dictionary<Button, MotionClip> tiles = [];
     private readonly string? active;
@@ -87,7 +88,8 @@ sealed class MotionGallery : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
         var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
-        actions.Controls.AddRange([apply, cancel]);
+        actions.Controls.AddRange([apply, cancel, previewRow]);
+        previewRow.CheckedChanged += (_, _) => ShowClip(Selection);
         AcceptButton = apply;
         CancelButton = cancel;
         rows.Controls.Add(preview, 0, 0);
@@ -114,6 +116,7 @@ sealed class MotionGallery : Form
     private void ShowClip(MotionClip clip, bool newImport = false)
     {
         Selection = clip;
+        previewRow.Visible = !clip.Imported;
         imports.SelectedItem = clip.Imported ? clip : null;
         remove.Visible = clip.Imported;
         remove.Enabled = active != clip.Id;
@@ -125,7 +128,9 @@ sealed class MotionGallery : Form
         page = null;
         try
         {
-            var movie = Preferences.Movies.Prepare(clip.Id);
+            bool row = !clip.Imported && previewRow.Checked;
+            var movie = Preferences.Movies.Prepare(clip.Id, row ? new Size(640, 120) : default);
+            if (row) movie = movie with { Address = new Uri(movie.Address, "?preview=3") };
             page = new BrowserSurface(preview: preview.Handle);
             page.Place(new Surface(preview.ClientRectangle, []));
             _ = page.BrowseAsync(_ => movie.Address, WallpaperLayout.Normal,

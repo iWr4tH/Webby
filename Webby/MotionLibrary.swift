@@ -7,6 +7,22 @@ struct MotionClip: Identifiable, Equatable {
 	let url: URL
 	let poster: URL?
 	var imported: Bool { UUID(uuidString: id) != nil }
+
+	var importedAspect: CGFloat? {
+		guard imported else { return nil }
+		let sidecar = url.deletingLastPathComponent().appendingPathComponent("aspect.txt")
+		guard let value = try? String(contentsOf: sidecar, encoding: .utf8),
+			let aspect = Double(value), aspect.isFinite, aspect > 0
+		else { return 16.0 / 9 } // Legacy imports can always use manual Span.
+		return aspect
+	}
+
+	func sources(for format: MotionFormat) -> [URL] {
+		guard !imported else { return [url] }
+		let formats = [format, format.fallback].compactMap { $0 }
+		return formats.map { url.deletingLastPathComponent().appendingPathComponent(id + $0.rawValue + ".mp4") }
+			.filter { FileManager.default.isReadableFile(atPath: $0.path) }
+	}
 }
 
 struct MotionLibrary {
@@ -51,7 +67,8 @@ struct MotionLibrary {
 		var errorDescription: String? { "Choose a playable MP4 video. H.264 works on both Mac and Windows." }
 	}
 
-	static func validate(_ movie: URL) async throws {
+	@discardableResult
+	static func validate(_ movie: URL) async throws -> Double {
 		let input = try FileHandle(forReadingFrom: movie)
 		defer { try? input.close() }
 		guard try input.read(upToCount: 8)?.suffix(4) == Data("ftyp".utf8) else {
@@ -64,6 +81,12 @@ struct MotionLibrary {
 			let track = try await asset.loadTracks(withMediaType: .video).first,
 			try await track.load(.isDecodable)
 		else { throw Failure.invalidMovie }
+		let size = try await track.load(.naturalSize)
+		let transform = try await track.load(.preferredTransform)
+		let oriented = size.applying(transform)
+		let aspect = abs(oriented.width / oriented.height)
+		guard aspect.isFinite, aspect > 0 else { throw Failure.invalidMovie }
+		return aspect
 	}
 
 	func add(_ source: URL) async throws -> MotionClip {
@@ -79,7 +102,8 @@ struct MotionLibrary {
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		do {
 			try FileManager.default.copyItem(at: source, to: movie)
-			try await Self.validate(movie)
+			let aspect = try await Self.validate(movie)
+			try String(aspect).write(to: folder.appendingPathComponent("aspect.txt"), atomically: true, encoding: .utf8)
 			try title.write(to: folder.appendingPathComponent("title.txt"), atomically: true, encoding: .utf8)
 			return MotionClip(id: id, title: title, url: movie, poster: nil)
 		} catch {

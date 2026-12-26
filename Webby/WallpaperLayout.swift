@@ -1,6 +1,8 @@
 import Foundation
+import CoreGraphics
 
 enum WallpaperLayout: String, CaseIterable, Identifiable {
+	case automatic
 	case normal
 	case repeated
 	case span
@@ -11,6 +13,7 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 
 	var title: String {
 		switch self {
+		case .automatic: "Automatic"
 		case .normal: "One display"
 		case .repeated: "Each display"
 		case .span: "Span across displays"
@@ -21,6 +24,7 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 
 	var description: String {
 		switch self {
+		case .automatic: motionDescription
 		case .normal: "Shows the main website on the first checked display only."
 		case .repeated: "Shows a page on every checked display. Pick a website beside a display to give it its own; the others show the main website."
 		case .span: "Stretches the main website across all checked displays as if they were one big screen. Websites by display are kept for later."
@@ -33,8 +37,30 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 		moving && (self == .fill || self == .tile) ? .repeated : self
 	}
 
+	/// Resolve only after selecting connected displays. Frame coordinates use one
+	/// desktop space. Multiplying individual origins by their scale breaks seams.
+	func resolved(frames: [CGRect], importedAspect: CGFloat? = nil) -> Self {
+		guard self == .automatic else { return effective(moving: true) }
+		guard frames.count > 1 else { return .normal }
+		let row = frames.sorted { $0.minX < $1.minX }
+		guard row.allSatisfy({ $0.width > $0.height && $0.height > 0 }),
+			zip(row, row.dropFirst()).allSatisfy({ abs($0.maxX - $1.minX) <= 2 })
+		else { return .repeated }
+
+		let bounds = row.reduce(CGRect.null) { $0.union($1) }
+		let overlap = row.map(\.maxY).min()! - row.map(\.minY).max()!
+		let ratio = bounds.width / bounds.height
+		guard overlap >= bounds.height * 0.55 else { return .repeated }
+		if let aspect = importedAspect {
+			// Keep at least 75% of an imported composition in automatic mode.
+			return min(aspect / ratio, ratio / aspect) >= 0.75 ? .span : .repeated
+		}
+		return (2.2...6.25).contains(ratio) ? .span : .repeated
+	}
+
 	var motionDescription: String {
 		switch self {
+		case .automatic: "Span a row of landscape displays. Other arrangements show a scene on each display."
 		case .normal: "Fill the first checked display with a silent video loop."
 		case .span: "Fill the combined area of all checked displays with one scene."
 		default: "Fill each checked display with the same scene."
@@ -48,5 +74,29 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 	func assignedWebsiteID(for display: UUID?, assignments: [String: UUID]) -> UUID? {
 		guard allowsWebsitePerDisplay, let display else { return nil }
 		return assignments[display.uuidString]
+	}
+}
+
+/// Match the shape first, then the smallest suitable resolution in that family.
+enum MotionFormat: String, CaseIterable {
+	case hd = ""
+	case uhd = "UHD"
+	case compact = "Compact"
+	case wide = "Wide"
+
+	static func best(for canvas: CGSize, scale: CGFloat = 1) -> Self {
+		guard canvas.width > 0, canvas.height > 0 else { return .hd }
+		if canvas.width / canvas.height >= 2.2 {
+			return canvas.width * scale > 3840 || canvas.height * scale > 900 ? .wide : .compact
+		}
+		return canvas.width * scale > 1920 || canvas.height * scale > 1080 ? .uhd : .hd
+	}
+
+	var fallback: Self? {
+		switch self {
+		case .wide: .compact
+		case .uhd: .hd
+		default: nil
+		}
 	}
 }

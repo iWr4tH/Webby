@@ -2,12 +2,73 @@ import SwiftUI
 import AVFoundation
 import UniformTypeIdentifiers
 
-/// One queue per surface. The loop is silent even when websites are unmuted.
-final class MotionView: NSView {
-	private(set) var movie: URL?
-	private let playerLayer = AVPlayerLayer()
+/// All slices of one panorama attach to the same player and timebase.
+/// The gallery uses a separate playback so previewing never seeks the desktop.
+@MainActor
+final class MotionPlayback {
+	let sources: [URL]
+	private(set) var movie: URL
+	private var queue = AVQueuePlayer()
 	private var looper: AVPlayerLooper?
-	private var queue: AVQueuePlayer?
+	private var status: NSKeyValueObservation?
+	private var itemStatus: NSKeyValueObservation?
+	private let layers = NSHashTable<AVPlayerLayer>.weakObjects()
+
+	init(_ sources: [URL]) {
+		self.sources = sources
+		movie = sources[0]
+		start()
+	}
+
+	private func start() {
+		queue.isMuted = true
+		queue.preventsDisplaySleepDuringVideoPlayback = false
+		queue.allowsExternalPlayback = false
+		looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: movie))
+		for layer in layers.allObjects { layer.player = queue }
+		if sources.count > 1 && movie == sources.first {
+			status = looper?.observe(\.status, options: [.initial, .new]) { [weak self] loop, _ in
+				if loop.status == .failed { Task { @MainActor in self?.fallBack() } }
+			}
+			itemStatus = queue.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self] player, _ in
+				if player.currentItem?.status == .failed { Task { @MainActor in self?.fallBack() } }
+			}
+		}
+		queue.play()
+	}
+
+	private func fallBack() {
+		guard movie == sources.first, sources.count > 1, !layers.allObjects.isEmpty else { return }
+		stop()
+		queue = AVQueuePlayer()
+		movie = sources[1]
+		start()
+	}
+
+	func attach(_ layer: AVPlayerLayer) {
+		layers.add(layer)
+		layer.player = queue
+	}
+
+	func detach(_ layer: AVPlayerLayer) {
+		layer.player = nil
+		layers.remove(layer)
+		if layers.allObjects.isEmpty { stop() }
+	}
+
+	private func stop() {
+		status = nil
+		itemStatus = nil
+		queue.pause()
+		looper?.disableLooping()
+		looper = nil
+		queue.removeAllItems()
+	}
+}
+
+final class MotionView: NSView {
+	private let playerLayer = AVPlayerLayer()
+	private(set) var playback: MotionPlayback?
 
 	override init(frame: NSRect) {
 		super.init(frame: frame)
@@ -19,28 +80,21 @@ final class MotionView: NSView {
 
 	required init?(coder: NSCoder) { nil }
 
-	func play(_ url: URL) {
-		guard movie != url else { return }
+	func play(_ url: URL) { play(sources: [url]) }
+
+	func play(sources: [URL], sharing shared: MotionPlayback? = nil) {
+		if let shared {
+			guard playback !== shared else { return }
+		} else if playback?.sources == sources { return }
 		stop()
-		movie = url
-		let player = AVQueuePlayer()
-		player.isMuted = true
-		player.preventsDisplaySleepDuringVideoPlayback = false
-		player.allowsExternalPlayback = false
-		queue = player
-		looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
-		playerLayer.player = player
-		player.play()
+		guard !sources.isEmpty else { return }
+		playback = shared ?? MotionPlayback(sources)
+		playback?.attach(playerLayer)
 	}
 
 	func stop() {
-		queue?.pause()
-		looper?.disableLooping()
-		looper = nil
-		queue?.removeAllItems()
-		playerLayer.player = nil
-		movie = nil
-		queue = nil
+		playback?.detach(playerLayer)
+		playback = nil
 	}
 }
 
@@ -57,6 +111,7 @@ struct MotionGallery: View {
 	@State private var clips = MotionLibrary.current.all
 	@State private var selection: MotionClip
 	@State private var busy = false
+	@State private var previewRow = false
 	@State private var validated: MotionClip?
 	@State private var error: String?
 	@State private var confirmRemoval = false
@@ -71,6 +126,9 @@ struct MotionGallery: View {
 	}
 
 	var body: some View {
+		let row = previewRow && !selection.imported
+		let previewURL = row ? selection.sources(for: .compact).first ?? selection.url : selection.url
+		let height: CGFloat = row ? 120 : 360
 		VStack(alignment: .leading, spacing: 16) {
 			HStack {
 				Text("Moving Wallpapers").font(.title2.bold())
@@ -79,13 +137,24 @@ struct MotionGallery: View {
 			}
 			ZStack {
 				Color.black
-				if let poster = selection.poster, let still = NSImage(contentsOf: poster) {
-					Image(nsImage: still).resizable()
+				ZStack {
+					if let poster = selection.poster,
+						let still = NSImage(contentsOf: row ? previewURL.deletingPathExtension().appendingPathExtension("jpg") : poster) {
+						Image(nsImage: still).resizable().scaledToFill()
+					}
+					if validated == selection {
+						MotionPreview(url: previewURL)
+					} else if error == nil {
+						ProgressView()
+					}
 				}
-				if validated == selection {
-					MotionPreview(url: selection.url)
-				} else if error == nil {
-					ProgressView()
+				.frame(width: 640, height: height)
+				.clipped()
+				if row {
+					ForEach([1, 2], id: \.self) { position in
+						Rectangle().fill(.black).frame(width: 3, height: height)
+							.offset(x: 640 * (CGFloat(position) / 3 - 0.5))
+					}
 				}
 			}
 				.task(id: selection.id) {
@@ -146,6 +215,11 @@ struct MotionGallery: View {
 			}
 			if let error { Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
 			HStack {
+				if !selection.imported {
+					Toggle("Preview three displays", isOn: $previewRow)
+						.toggleStyle(.checkbox)
+						.help("Compare the panorama without changing your display settings.")
+				}
 				if busy { ProgressView().controlSize(.small) }
 				Spacer()
 				Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

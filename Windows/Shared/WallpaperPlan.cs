@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace Webby;
 
-enum WallpaperLayout { Normal, Repeat, Span, Fill, Tile }
+enum WallpaperLayout { Normal, Repeat, Span, Fill, Tile, Automatic }
 
 record Display(string Id, Rectangle Bounds);
 record Surface(Rectangle Bounds, Rectangle[] Clip, string? DisplayId = null);
@@ -28,6 +28,27 @@ static class WallpaperPlan
             .OfType<Display>()
             .ToArray();
         return selected.Length == 0 ? available.Take(1).ToArray() : selected;
+    }
+
+    // Resolve only after selecting connected displays, in desktop coordinates.
+    internal static WallpaperLayout ResolveMotion(Display[] selected, WallpaperLayout requested, double? importedAspect = null)
+    {
+        if (requested != WallpaperLayout.Automatic)
+            return requested is WallpaperLayout.Fill or WallpaperLayout.Tile ? WallpaperLayout.Repeat : requested;
+        if (selected.Length < 2) return WallpaperLayout.Normal;
+        var row = selected.Select(display => display.Bounds).OrderBy(frame => frame.Left).ToArray();
+        if (row.Any(frame => frame.Width <= frame.Height || frame.Height <= 0) ||
+            row.Zip(row.Skip(1)).Any(pair => Math.Abs(pair.First.Right - pair.Second.Left) > 2))
+            return WallpaperLayout.Repeat;
+
+        var bounds = row.Aggregate(Rectangle.Union);
+        int overlap = row.Min(frame => frame.Bottom) - row.Max(frame => frame.Top);
+        if (overlap < bounds.Height * 0.55) return WallpaperLayout.Repeat;
+        double ratio = (double)bounds.Width / bounds.Height;
+        bool fits = importedAspect is double aspect
+            ? Math.Min(aspect / ratio, ratio / aspect) >= 0.75
+            : ratio is >= 2.2 and <= 6.25;
+        return fits ? WallpaperLayout.Span : WallpaperLayout.Repeat;
     }
 
     internal static Surface[] CreateSaver(Display[] displays, bool span, Rectangle? preview = null) =>

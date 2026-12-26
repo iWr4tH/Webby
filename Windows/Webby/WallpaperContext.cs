@@ -146,7 +146,7 @@ sealed class WallpaperContext : ApplicationContext
             return;
         }
 
-        var selected = WallpaperPlan.Select(connected, desired.Displays ?? []);
+        var selected = desired.Selected(connected);
         if (selected.Length == 0)
         {
             settings.SetStatus("Waiting for a display.");
@@ -161,36 +161,42 @@ sealed class WallpaperContext : ApplicationContext
         }
 
         WallpaperSettings current = desired;
-        MoviePage? movie = null;
-        if (current.MotionId is string id)
-        {
-            try { movie = Preferences.Movies.Prepare(id); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                settings.SetStatus("Video unavailable. Choose another wallpaper.");
-                return;
-            }
-        }
-        var layout = MotionLibrary.Effective(current.Layout, current.MotionId);
+        bool moving = current.MotionId != null;
+        var layout = moving ? WallpaperPlan.ResolveMotion(selected, current.MotionLayout,
+            Preferences.Movies.ImportedAspect(current.MotionId)) : current.Layout;
         Surface[] plan = WallpaperPlan.Create(selected, layout);
-        var environment = BrowserSurface.CreateEnvironmentAsync(movie is null ? Preferences.WallpaperProfile : Preferences.MovieProfile);
-        bool savedDisplayMissing = current.Displays is { Length: > 0 }
-            && !connected.Any(display => current.Displays.Contains(display.Id, StringComparer.OrdinalIgnoreCase));
-        settings.SetStatus(savedDisplayMissing ? "Using the primary display until a selected display reconnects." : "Wallpaper is on.");
+        var environment = BrowserSurface.CreateEnvironmentAsync(moving ? Preferences.MovieProfile : Preferences.WallpaperProfile);
+        var saved = moving ? current.MotionDisplays : current.Displays;
+        bool savedDisplayMissing = saved is { Length: > 0 }
+            && !connected.Any(display => saved.Contains(display.Id, StringComparer.OrdinalIgnoreCase));
+        var size = plan[0].Bounds.Size;
+        var info = !moving ? "Wallpaper is on." : layout switch
+        {
+            WallpaperLayout.Span => $"Spanning {selected.Length} displays · {size.Width} × {size.Height}",
+            WallpaperLayout.Normal => $"One display · {size.Width} × {size.Height}",
+            _ => "Filling each display separately"
+        };
+        settings.SetStatus(savedDisplayMissing ? "Using the primary display until a selected display reconnects." : info);
         try
         {
             for (int index = 0; index < plan.Length; index++)
             {
                 Surface surface = plan[index];
+                var movie = current.MotionId is string id ? Preferences.Movies.Prepare(id, surface.Bounds.Size) : null;
                 var page = new BrowserSurface(target);
                 pages.Add(page);
                 page.Place(surface);
-                string name = current.Layout == WallpaperLayout.Span ? "All spanned displays"
+                string name = layout == WallpaperLayout.Span ? "All spanned displays"
                     : $"Display {Array.IndexOf(connected, selected[index]) + 1}";
                 settings.AddPage(name, page);
                 _ = page.BrowseAsync(size => movie?.Address ?? Website.ForDisplay(current.Address, current.DisplayWebsites, surface.DisplayId, size),
                     layout, environment, settings.SetStatus, movie);
             }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ClearWallpaper();
+            settings.SetStatus("Video unavailable. Choose another wallpaper.");
         }
         catch (Win32Exception)
         {

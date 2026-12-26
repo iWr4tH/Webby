@@ -162,6 +162,56 @@ float3 motes(float2 p, float t, float pix, float zoom) {
     float sheen=pow(b,6.f)*(.08f+.7f*pow(.5f+.5f*jitter,3.f));
     return edge*sheen*float3(.86f,.52f,.18f);
 }
+// Bright knots of young stars near the dust lanes.
+float3 beacon(float2 p, float3 tint, float t) {
+    float r = length(p);
+    float glow = 3.8f*exp(-r*600.f)+.26f*exp(-r*63.f)+.08f*exp(-r*11.f);
+    float crosshair = bell(p.y/.00068f)*exp(-abs(p.x)*28.f)+bell(p.x/.00061f)*exp(-abs(p.y)*56.f);
+    return tint*(glow+.38f*crosshair)*(.99f+.14f*sin(t));
+}
+// The outer arms of the nebula fold back towards the horizon, so both the
+// wide vertical crop and a closer horizontal crop retain their focal points.
+float3 wings(float2 p,float3 sky,float t,float pix) {
+    float x=abs(p.x);
+    if(x<.54f)return sky;
+    bool west=p.x<0.f;
+    float2 flow=float2(sin(t),cos(t));
+    float across=smoothstep(.54f,1.21f,x);
+    float2 q=float2(p.x,p.y-.21f*sin(3.52f*p.x-.53f));
+    float2 uv=q*float2(2.2f,4.2f)+float2(7.f,4.f);
+    float2 curl=float2(fb(uv-.048f*flow),fb(uv*1.1f+5.f+.061f*flow));
+    float smear=fb(uv+curl*2.81f-.06f*flow,7);
+    float turbulence=fb(uv*5.2f+curl*5.14f+3.2f*smear+.071f*flow,7);
+    float lane=q.y+.32f*(smear-.5f)+.094f*(turbulence-.5f);
+    float body=bell(lane/.224f);
+    float filament=bell((lane-.041f)/.036f);
+    float dust=bell((lane+.032f)/.048f)*sat(2.8f*(turbulence-.22f));
+    float3 glow=west?float3(.236,.062,.013):float3(.012,.106,.261);
+    float3 light=west?float3(.79,.31,.081):float3(.055,.432,.63);
+    float knots=pow(sat(1.8f*smear+.88f*turbulence-.87f),3.f);
+    float lobe=bell((x-1.39f)/.43f);
+    sky+=across*(glow*(.11f+knots)*(body+.14f)+light*(filament*.41f+body*.58f)*lobe*knots);
+    sky+=stars(p+3.13f,164.f,.61f,t,pix)*across*body*(.34f+2.4f*knots);
+    sky*=1.f-.75f*dust*across;
+    if(west) {
+        sky+=beacon(p-float2(-1.13f,.071f),float3(.99,.54,.23),t);
+        sky+=.42f*beacon(p-float2(-1.52f,.279f),float3(.62,.77,.98),t+1.9f);
+        sky=moon(p-float2(-1.375f,-.072f)-.012f*flow,normalize(float2(1.f,.38f)),sky,.096f,pix);
+        sky=moon(p-float2(-1.533f,-.136f)-.017f*flow,normalize(float2(1.f,.35f)),sky,.022f,pix);
+    } else {
+        sky+=beacon(p-float2(1.31f,-.147f),float3(.52,.81,1.f),t+2.f);
+        sky+=.28f*beacon(p-float2(1.354f,-.128f),float3(.71,.93,1.f),t);
+        sky+=.49f*beacon(p-float2(1.624f,-.257f),float3(.85,.49,.21),t);
+        float2 comet=turn(p-float2(1.185f,.095f)-.039f*float2(sin(t),.52f*sin(t)+.24f*cos(t)),-.44f);
+        float tail=max(comet.x,0.f);
+        float billow=n2(float2(28.f*tail+cos(t),130.f*comet.y+.6f*sin(t)));
+        float gas=bell((comet.y+.12f*tail*tail)/(.002f+.069f*tail));
+        float ice=bell((comet.y-.014f*tail)/(.0014f+.016f*tail));
+        sky+=float3(.285,.75,1.f)*(.19f*gas+.53f*ice)*(.38f+.65f*billow)*exp(-tail*9.2f)*smoothstep(-.003f,0.f,comet.x);
+        sky+=float3(.52,.83,.98)*(3.1f*exp(-length(comet)*500.f)+.08f*exp(-length(comet)*56.f));
+    }
+    return sky;
+}
 kernel void render(device uchar4 *out [[buffer(0)]], constant float4 &params [[buffer(1)]], uint2 gid [[thread_position_in_grid]]) {
     uint width=uint(params.x),height=uint(params.y);
     if(gid.x>=width||gid.y>=height) return;
@@ -177,7 +227,9 @@ kernel void render(device uchar4 *out [[buffer(0)]], constant float4 &params [[b
     float2 sun=turn(float2(0.f,1.f),.70f+.102f*sin(t));
     float a=sat(.5f+.5f*dot(u,sun));
     // Occlusion by the gas giant. The sun slips along its limb during the loop.
+    bool wide=params.x/params.y>2.3f;
     float3 color=cosmos(p,t,pix)+fire(u,d,sun,t);
+    if(wide)color=wings(p,color,t,pix);
     float z=sqrt(sat(1.f-sq(r/R)));
     float2 tex=u*asin(sat(r/R));
     float2 q=turn(tex,.34f)*float2(3.1f,6.5f);
@@ -202,7 +254,8 @@ kernel void render(device uchar4 *out [[buffer(0)]], constant float4 &params [[b
     color = moon(pos-float2(-.499f,.102f)-.008f*w,normalize(sun*R-float2(-.499f,.102f)),color,.017f,pix);
     color+=motes(p,t,pix,12.f)*.81f;
     color+=motes(p,t+.9f,pix,7.f)*.64f;
-    color *= 1.05f-.53f*dot(p,p);
+    float2 vignette=wide?float2(p.x*1.76f*params.y/params.x,p.y):p;
+    color *= 1.05f-.53f*dot(vignette,vignette);
     color = pow(1.f-exp(-color*1.55f),float3(.487f));
     color += (hash(key(float2(gid)))-.5f)*.007f;
     out[gid.y*width+gid.x]=uchar4(float4(clamp(color,0.f,1.f)*255.f+.5f,255.f));

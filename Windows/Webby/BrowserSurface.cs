@@ -164,9 +164,13 @@ sealed class BrowserSurface : Form
                 view.DocumentTitleChanged += (_, _) =>
                 {
                     if (IsDisposed) return;
-                    if (view.DocumentTitle == "Playing")
+                    if (view.DocumentTitle.StartsWith("Playing ", StringComparison.Ordinal))
                     {
-                        Health = "Playing";
+                        var size = view.DocumentTitle[8..].Split('x');
+                        if (movie.ImportId != null && movieReady != null && size.Length == 2 &&
+                            int.TryParse(size[0], out int width) && int.TryParse(size[1], out int height))
+                            Preferences.Movies.RecordAspect(movie.ImportId, width, height);
+                        Health = view.DocumentTitle;
                         movieReady?.Invoke(true);
                     }
                     else if (view.DocumentTitle == "Unavailable")

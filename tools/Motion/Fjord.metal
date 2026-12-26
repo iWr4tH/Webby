@@ -18,7 +18,12 @@ float mountain(float2 p) {
     float x=p.x,z=p.y;
     float peaks=max(max(.202-.69*abs(x+.46)-abs(z-.36)*.56, .304-1.05*abs(x+.694)-abs(z-.33)*.61),
                     max(.238-.68*abs(x-.51)-abs(z-.42)*.8, .348-.9*abs(x-.85)-abs(z-.33)*.65));
-    float base=.042 + .111*abs(x) - abs(z-.61)*.34;
+    // Further ranges come into view on the outer monitors.
+    float wings=max(
+        max(.273-.62*abs(x+1.36)-abs(z-.45)*.67, .214-.73*abs(x+1.52)-abs(z-.31)*.68),
+        max(.328-.71*abs(x-1.72)-abs(z-.41)*.59, .24-.61*abs(x-1.48)-abs(z-.48)*.61));
+    peaks=max(peaks,wings);
+    float base=.042 + .111*min(abs(x),.93) - abs(z-.61)*.34;
     float v=max(peaks,base);
     float a=.059;
     float2 q=(p+1.32)*11.8;
@@ -32,7 +37,7 @@ float mountain(float2 p) {
 float3 terrain(float2 p,float t) {
     float x=p.x,y=p.y;
     float3 air=float3(.22,.43,.59)*(.65+.35*exp(-sq((x+.11)*3.)));
-    float ridge=.067+.042*abs(x)+.13*fb(float2(x*7.,.4),9)+.04*fb(float2(x*19.,.6));
+    float ridge=.067+.042*min(abs(x),.94)+.13*fb(float2(x*7.,.4),9)+.04*fb(float2(x*19.,.6));
     float3 land=mix(air*.53,air*.98,exp(-y*44.));
     if(y>ridge) land=float3(-1.);
     if(y>.40) return land;
@@ -86,12 +91,17 @@ float3 sky(float2 p,float t) {
         float wave=fb(float2(u*4.,2.+l*4.)+move*.26,6);
         float base=.26+.085*l+.24*u*u + bend+.139*wave + u*(l==1.?-.32:.25);
         if(layer==2)base-=.19;
+        // The ribbon descends again across the outer ranges.
+        float edge=smoothstep(.58,1.43,abs(u));
+        float arc=.325+.115*sin(4.7*u+2.4*l+move.y*.52)+.05*cos(8.*u+l+move.x)+.12*wave+.07*l;
+        base=mix(base,arc,edge);
         float h=y-base;
         float curtain=smoothstep(-.047,.022,h)*exp(-max(0.,h)*(8.+l*3.));
         float bands=fb(float2(u*15.+wave*3.,2.*l)+move*.57,6);
         float fine=noise(float2(u*330.+wave*41.+.5*move.y,2.1+move.x));
         float intensity=(.5+.78*bands+.13*fine)*(.62+.38*sin(u*6.+l*3.4+move.x*.66));
         float3 hue=mix(float3(.036,1.03,.64),float3(.018,.61,.98),smoothstep(-.55,.55,u+wave));
+        hue=mix(hue,mix(float3(.09,.57,1.),float3(.044,1.,.58),.5+.5*sin(x*5.+l)),edge*.9);
         hue=mix(hue,float3(.55,.14,1.01),smoothstep(.035,.225,h));
         glow+=hue*(curtain+.19*exp(-abs(h)*8.))*intensity*(layer==0?1.43:.76);
     }
@@ -104,7 +114,7 @@ float3 coast(float2 p,float t,float3 c) {
     float x=p.x,y=p.y;
     if(y>.18) return c;
     float dist=abs(x+.08);
-    float h=dist*.118-.002+.07*fb(float2(6.*x,47.))+.004*noise(float2(426.*x,11.));
+    float h=(.089+.033*sin(x*7.1)*smoothstep(.95,1.5,dist))*min(dist*1.3,1.08)-.002+.07*fb(float2(6.*x,47.))+.004*noise(float2(426.*x,11.));
     if(y<h){
         float shade=.24+.76*(1.-smoothstep(.03,.83,dist));
         c=float3(.053,.105,.195)*shade+float3(.023,.081,.11)*exp(-y*50.);
@@ -116,16 +126,17 @@ float3 coast(float2 p,float t,float3 c) {
         float a=rand2(id);
         float elevation=.004+.021*sq(rand2(id+3.))+.009*noise(float2(x*17.,4.));
         float d=length((float2(fract(k)-.5,p.y-elevation))*float2(3.8,940.));
-        float intensity=(.26+1.12*noise(float2(x*15.,.2)))*smoothstep(.54,1.,a)*smoothstep(.12,.25,h*14.)*(1.-smoothstep(.5,.83,abs(x+.2)));
+        float intensity=(.26+1.12*noise(float2(x*15.,.2)))*smoothstep(.54,1.,a)*smoothstep(.12,.25,h*14.)*max(1.-smoothstep(.5,.83,abs(x+.2)),.88*exp(-sq((x+1.38)*5.))+.7*exp(-sq((x-1.62)*6.)));
         c+=float3(1.,.55,.23)*intensity*(1.36*exp(-d*d*2.)+.36*exp(-d*1.2));
         k+=.24;
     }
-    float land=max(isle(x),x*.38-.24+.033*fb(float2(x*15.,.5)));
+    float point=min(x*.38-.24,.091-.32*(x-.87));
+    float land=max(isle(x),max(point, .33*(abs(x)-1.9))+.033*fb(float2(x*15.,.5)));
     float trees=land;
     for(int i=-2;i<=2;i++){
         float id=floor(x*130.)+float(i);
         float u=(id+rand2(float2(id,8.)))/130.;
-        if(isle(u)<.004 && u<.63)continue;
+        if(land<.004)continue;
         float height=(.017+.063*pow(rand2(float2(id,31.)),2.))*smoothstep(.024,.115,abs(u-.332));
         float branch=(.7+.53*noise(float2(id,y*410.)));
         trees=max(trees,land+height-abs(x-u)*4.5*branch);
@@ -166,7 +177,8 @@ kernel void render(device uchar4 *out [[buffer(0)]],constant float4 &params [[bu
         c+=float3(.005,.024,.043)*(.36+wave);
         c+=float3(.49,.21,.038)*exp(-sq((q.x-.333)/(depth*.13+.015))-depth*11.)*smoothstep(.015,.27,wave);
     } else c=scene(p,t);
-    c*=1.-.19*dot(p,p);
+    float2 vignette=p*float2(min(1.,1.778*params.y/params.x),1.);
+    c*=1.-.19*dot(vignette,vignette);
     c+=.008*(rand2(float2(gid))-.5);
     out[gid.y*uint(params.x)+gid.x]=uchar4(float4(saturate(c),1.)*255.+.5);
 }

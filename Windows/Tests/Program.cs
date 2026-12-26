@@ -220,6 +220,20 @@ try
         var imported = movies.Import(file);
         Expect(movies.Imports().Single() == imported && movies.Find(imported.Id) == imported, "Round-trip imported clip.");
         Expect(movies.Prepare(imported.Id).Folder != page.Folder, "Import uses its own folder.");
+        movies.RecordAspect(imported.Id, 6000, 1800);
+        Expect(movies.ImportedAspect(imported.Id) == 6000.0 / 1800, "Import remembers its playback dimensions.");
+        var panorama = movies.Prepare(clip.Id, new Size(6000, 1800));
+        var high = movies.Prepare(clip.Id, new Size(3840, 2160));
+        Expect(panorama.Folder != page.Folder && high.Folder != page.Folder && high.Folder != panorama.Folder,
+            "Concurrently active formats never overwrite each other.");
+        foreach (var option in new[] { (panorama, "Wide", "Compact"), (high, "UHD", "") })
+        {
+            using var full = MotionLibrary.Resource(clip.Id + option.Item2 + ".mp4");
+            using var small = MotionLibrary.Resource(clip.Id + option.Item3 + ".mp4");
+            Expect(new FileInfo(Path.Combine(option.Item1.Folder, "loop.mp4")).Length == full.Length &&
+                new FileInfo(Path.Combine(option.Item1.Folder, "fallback.mp4")).Length == small.Length,
+                "Each fallback keeps the original framing.");
+        }
         movies.Remove(imported);
         movies.Remove(clip);
         Expect(movies.Imports().Length == 0 && File.Exists(file), "Removing a copy preserves the source and stock clips.");
@@ -237,3 +251,29 @@ try
 }
 finally { motionRoot.Delete(recursive: true); }
 Console.WriteLine("Motion library and preferences passed.");
+
+var row = new[] { hd[2], hd[0], hd[1] };
+var auto = WallpaperLayout.Automatic;
+Expect(WallpaperPlan.ResolveMotion([hd[1]], auto) == WallpaperLayout.Normal, "A single display uses the whole scene.");
+Expect(WallpaperPlan.ResolveMotion(row, auto) == WallpaperLayout.Span, "Scan by position, independent of display order.");
+Expect(WallpaperPlan.ResolveMotion([hd[0], hd[1]], auto) == WallpaperLayout.Span, "A pair gets a panorama.");
+Expect(WallpaperPlan.ResolveMotion([hd[0], hd[2]], auto) == WallpaperLayout.Repeat, "Don't span a gap.");
+Expect(WallpaperPlan.ResolveMotion([hd[0], new("other", new Rectangle(-1920, -100, 1920, 1080))], auto)
+    == WallpaperLayout.Span, "An offset landscape row works across negative coordinates.");
+Expect(WallpaperPlan.ResolveMotion([hd[0], new("other", new Rectangle(0, 1080, 1920, 1080))], auto)
+    == WallpaperLayout.Repeat, "Stacked screens stay independent.");
+Expect(WallpaperPlan.ResolveMotion([hd[0], new("other", new Rectangle(1920, 0, 1080, 1920))], auto)
+    == WallpaperLayout.Repeat, "Mixed orientation stays independent.");
+Expect(WallpaperPlan.ResolveMotion(row, auto, 16.0 / 9) == WallpaperLayout.Repeat, "Avoid severe import crops.");
+Expect(WallpaperPlan.ResolveMotion(row, auto, 5.3) == WallpaperLayout.Span, "Wide imports can span.");
+Expect(WallpaperPlan.ResolveMotion(row, WallpaperLayout.Span, 16.0 / 9) == WallpaperLayout.Span, "Honor manual override.");
+Expect(MotionLibrary.Best(new Size(1920, 1080)) == MotionFormat.HD && MotionLibrary.Best(new Size(3840, 2160)) == MotionFormat.UHD
+    && MotionLibrary.Best(new Size(3840, 900)) == MotionFormat.Compact, "Select by pixel demand and aspect ratio.");
+foreach (var canvas in new[] { new Size(6000, 1800), new Size(5760, 1080), new Size(7680, 1440), new Size(3840, 1080) })
+    Expect(MotionLibrary.Best(canvas) == MotionFormat.Wide, "Choose full panorama.");
+var autoSettings = new WallpaperSettings("", WallpaperLayout.Normal, ["1"], true, MotionId: "Orbit");
+Expect(autoSettings.MotionLayout == auto && autoSettings.Selected(hd).Length == 3, "New movie selection follows every display.");
+Expect(autoSettings.Selected([hd[0]]).Length == 1 && autoSettings.Selected(hd).Length == 3, "Dock and undock.");
+Expect((autoSettings with { MotionDisplays = ["2"] }).Selected(hd).Single().Id == "2", "Manual movie selection.");
+Expect((autoSettings with { MotionId = null }).Selected(hd).Single().Id == "1", "Restore website selections.");
+Console.WriteLine("Automatic layout and resolution selection passed.");

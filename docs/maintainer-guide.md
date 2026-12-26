@@ -20,14 +20,18 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 
 ## Moving wallpapers
 
-Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video ignores website assignments and uses Each display for image-only layouts. Screen savers remain website-only.
+Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video has independent layout and display selections. An absent video display list follows all connected screens. Screen savers remain website-only.
 
-The Mac uses AVQueuePlayer and AVPlayerLooper per surface. Windows uses a separate WebView2 profile. Each player maps one app-owned folder to a reserved host with cross-origin access denied and accepts only its own player page. Imports have generated IDs and fixed movie filenames. Native controls display their titles. Keep filenames out of HTML and retain HTTP-only website validation.
+Automatic mode sorts frames by horizontal position. Adjacent landscape screens must meet within two desktop units and share at least 55% of the bounding height. Built-ins span ratios from 2.2 through 6.25. For imports, compare the video aspect to the span and require a visible fraction of at least 75%. Imports without dimensions use a 16∶9 estimate until reimported. This decision happens after display selection and runs again on topology changes.
+
+Choose framing from the target canvas ratio. Treat 2.2 and above as panoramic. Choose the higher resolution when either pixel dimension exceeds the smaller source. macOS uses the highest backing scale for the common canvas while preserving the arrangement in points. Windows uses the combined desktop pixel rectangle. Test one HD, one 4K, two HD, three HD, three QHD, a 6000 × 1800 canvas and a disconnected middle display.
+
+On Mac, split windows share one AVQueuePlayer and AVPlayerLooper per panorama. Detaching one layer leaves the others running. Windows uses a separate WebView2 profile. Each player maps one app-owned folder to a reserved host with cross-origin access denied and accepts only its own player page. Imports have generated IDs and fixed movie filenames. Native controls display their titles. Keep filenames out of HTML and retain HTTP-only website validation.
 
 **Mac, zsh, from the repository root** — run offscreen player tests in a logged-in session.
 
 ~~~sh
-swiftc Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
+swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
 /tmp/webby-motion-tests
 ~~~
 

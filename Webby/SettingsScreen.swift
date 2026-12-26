@@ -381,31 +381,37 @@ private struct WallpaperDisplaySettings: View {
 	@ObservedObject private var displayWrapper = Display.observable
 	@Default(.wallpaperDisplayIDs) private var savedDisplayIDs
 	@Default(.wallpaperLayout) private var layout
+	@Default(.motionLayout) private var motionLayout
+	@Default(.motionDisplayIDs) private var motionIDs
 	@Default(.motionID) private var motionID
 	@Default(.wallpaperWebsiteIDs) private var assignments
 	@Default(.websites) private var websites
 
 	var body: some View {
 		let displays = displayWrapper.wrappedValue.all
-		let selected = savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs
+		let moving = motionID != nil
+		let selected = moving ? (motionIDs ?? displays.map(\.id)) : (savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs)
 		let selectedCount = displays.filter { selected.contains($0.id) }.count
 
-		let moving = motionID != nil
-		Picker("Layout", selection: Binding(get: { layout.effective(moving: moving) }, set: { layout = $0 })) {
-			ForEach(WallpaperLayout.allCases.filter { $0.effective(moving: moving) == $0 }) {
+		Picker("Layout", selection: moving ? $motionLayout : $layout) {
+			ForEach(WallpaperLayout.allCases.filter { moving ? $0.effective(moving: true) == $0 : $0 != .automatic }) {
 				Text($0.title).tag($0)
 			}
 		}
-		Text(moving ? layout.motionDescription : layout.description)
+		Text(moving ? motionLayout.motionDescription : layout.description)
 			.font(.callout)
 			.foregroundStyle(.secondary)
+
+		if moving && !app.motionSummary.isEmpty {
+			Text(app.motionSummary).font(.callout.weight(.medium)).monospacedDigit()
+		}
 
 		ForEach(displays) { display in
 			HStack {
 				Toggle(isOn: Binding {
 					selected.contains(display.id)
 				} set: { enabled in
-					var ids = WallpaperLayout.selectedDisplayIDs
+					var ids = selected
 					if enabled {
 						if !ids.contains(display.id) {
 							ids.append(display.id)
@@ -413,7 +419,11 @@ private struct WallpaperDisplaySettings: View {
 					} else {
 						ids.removeAll { $0 == display.id }
 					}
-					savedDisplayIDs = ids
+					if moving {
+						motionIDs = displays.allSatisfy { ids.contains($0.id) } ? nil : ids
+					} else {
+						savedDisplayIDs = ids
+					}
 				}) {
 					Text(displayTitle(display, in: displays))
 				}

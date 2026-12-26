@@ -101,6 +101,14 @@ extension AppState {
 			.sink { [self] in refreshWallpaperLayout() }
 			.store(in: &cancellables)
 
+		Publishers.Merge(
+			Defaults.publisher(.motionDisplayIDs, options: []).map { _ in () },
+			Defaults.publisher(.motionLayout, options: []).map { _ in () }
+		)
+			.receive(on: DispatchQueue.main)
+			.sink { [self] in if showingMovie { refreshWallpaperLayout() } }
+			.store(in: &cancellables)
+
 		Defaults.publisher(.wallpaperWebsiteIDs, options: [])
 			.receive(on: DispatchQueue.main)
 			.sink { [self] _ in loadUserURL(force: false) }
