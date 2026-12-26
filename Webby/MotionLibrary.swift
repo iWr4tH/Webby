@@ -23,7 +23,7 @@ struct MotionClip: Identifiable, Equatable {
 	// Keep the desktop framing while using the smaller variant in the gallery.
 	func previewSources(for canvas: CGSize) -> [URL] {
 		let best = MotionFormat.best(for: canvas)
-		let family: MotionFormat = best == .wide || best == .compact ? .wide : .uhd
+		let family: MotionFormat = (best.fallback ?? best) == .compact ? .wide : .uhd
 		return sources(for: family).reversed()
 	}
 

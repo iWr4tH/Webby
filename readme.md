@@ -24,6 +24,8 @@ In **Settings → Wallpaper**, select **Moving Wallpaper**. Select a thumbnail t
 
 **Automatic** follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture.
 
+Webby picks the smallest built-in movie that covers the selected displays, up to the largest available size. A 2560 × 1440 monitor uses a matching video. A 6400 × 1440 span plays one 6400 × 1500 video and trims 30 pixels above and below.
+
 The player scales uniformly to fill the screen and trims the edges when the proportions differ. For example, three 2560 × 1440 displays show a centered 7680 × 1440 section of the 7680 × 1800 panorama. A 6000 × 1800 desktop keeps the full height. A smaller video with the same proportions is available if the larger version cannot play.
 
 Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. You can also switch scenes from the menu bar. Select **Website** to return to your saved sites. Webby remembers each source’s layout and displays and reopens the gallery on the last scene. Screen saver settings stay separate.

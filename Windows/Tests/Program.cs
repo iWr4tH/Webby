@@ -239,7 +239,10 @@ try
         var high = movies.Prepare(clip.Id, new Size(3840, 2160));
         Expect(panorama.Folder != page.Folder && high.Folder != page.Folder && high.Folder != panorama.Folder,
             "Concurrently active formats never overwrite each other.");
-        foreach (var option in new[] { (panorama, "Wide", "Compact"), (high, "UHD", "") })
+        var intermediate = movies.Prepare(clip.Id, new Size(6400, 1440));
+        var center = movies.Prepare(clip.Id, new Size(2560, 1440));
+        foreach (var option in new[] { (panorama, "Wide", "Compact"), (high, "UHD", ""),
+            (intermediate, "Panorama", "Compact"), (center, "QHD", "") })
         {
             using var full = MotionLibrary.Resource(clip.Id + option.Item2 + ".mp4");
             using var small = MotionLibrary.Resource(clip.Id + option.Item3 + ".mp4");
@@ -296,7 +299,13 @@ Expect(WallpaperPlan.ResolveMotion(row, auto, 5.3) == WallpaperLayout.Span, "Wid
 Expect(WallpaperPlan.ResolveMotion(row, WallpaperLayout.Span, 16.0 / 9) == WallpaperLayout.Span, "Honor manual override.");
 Expect(MotionLibrary.Best(new Size(1920, 1080)) == MotionFormat.HD && MotionLibrary.Best(new Size(3840, 2160)) == MotionFormat.UHD
     && MotionLibrary.Best(new Size(3840, 900)) == MotionFormat.Compact, "Select by pixel demand and aspect ratio.");
-foreach (var canvas in new[] { new Size(6000, 1800), new Size(5760, 1080), new Size(7680, 1440), new Size(3840, 1080) })
+Expect(MotionLibrary.Best(new Size(2560, 1440)) == MotionFormat.QHD
+    && MotionLibrary.Best(new Size(2561, 1440)) == MotionFormat.UHD
+    && MotionLibrary.Best(new Size(2560, 1441)) == MotionFormat.UHD, "Fit the center display without unnecessary 4K decode.");
+foreach (var canvas in new[] { new Size(6400, 1440), new Size(5760, 1080), new Size(6400, 1500), new Size(3840, 1080) })
+    Expect(MotionLibrary.Best(canvas) == MotionFormat.Panorama && MotionPreviewPlan.PreviewSource(canvas) == new Size(3840, 900),
+        "The intermediate span uses its own movie and keeps the compact preview.");
+foreach (var canvas in new[] { new Size(6000, 1800), new Size(6401, 1440), new Size(7680, 1440), new Size(6400, 1501) })
     Expect(MotionLibrary.Best(canvas) == MotionFormat.Wide, "Choose full panorama.");
 var autoSettings = new WallpaperSettings("", WallpaperLayout.Normal, ["1"], true, MotionId: "Orbit");
 Expect(autoSettings.MotionLayout == auto && autoSettings.Selected(hd).Length == 3, "New movie selection follows every display.");

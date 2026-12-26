@@ -35,8 +35,16 @@ struct WallpaperLayoutTests {
 		precondition(MotionFormat.best(for: hd.size) == .hd)
 		precondition(MotionFormat.best(for: hd.size, scale: 2) == .uhd)
 		precondition(MotionFormat.best(for: CGSize(width: 3840, height: 900)) == .compact)
-		for size in [CGSize(width: 6000, height: 1800), CGSize(width: 5760, height: 1080),
-			CGSize(width: 7680, height: 1440), CGSize(width: 3840, height: 1080)] {
+		precondition(MotionFormat.best(for: CGSize(width: 2560, height: 1440)) == .qhd)
+		precondition(MotionFormat.best(for: CGSize(width: 2561, height: 1440)) == .uhd)
+		precondition(MotionFormat.best(for: CGSize(width: 2560, height: 1441)) == .uhd)
+		precondition(MotionFormat.best(for: CGSize(width: 3200, height: 720), scale: 2) == .panorama)
+		for size in [CGSize(width: 6400, height: 1440), CGSize(width: 5760, height: 1080),
+			CGSize(width: 6400, height: 1500), CGSize(width: 3840, height: 1080)] {
+			precondition(MotionFormat.best(for: size) == .panorama)
+		}
+		for size in [CGSize(width: 6000, height: 1800), CGSize(width: 6401, height: 1440),
+			CGSize(width: 7680, height: 1440), CGSize(width: 6400, height: 1501)] {
 			precondition(MotionFormat.best(for: size) == .wide)
 		}
 		print("Automatic display layout and resolution selection passed.")

@@ -80,22 +80,28 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 /// Match the shape first, then the smallest suitable resolution in that family.
 enum MotionFormat: String, CaseIterable {
 	case hd = ""
+	case qhd = "QHD"
 	case uhd = "UHD"
 	case compact = "Compact"
+	case panorama = "Panorama"
 	case wide = "Wide"
 
 	static func best(for canvas: CGSize, scale: CGFloat = 1) -> Self {
 		guard canvas.width > 0, canvas.height > 0 else { return .hd }
+		let width = canvas.width * scale
+		let height = canvas.height * scale
 		if canvas.width / canvas.height >= 2.2 {
-			return canvas.width * scale > 3840 || canvas.height * scale > 900 ? .wide : .compact
+			if width <= 3840 && height <= 900 { return .compact }
+			return width <= 6400 && height <= 1500 ? .panorama : .wide
 		}
-		return canvas.width * scale > 1920 || canvas.height * scale > 1080 ? .uhd : .hd
+		if width <= 1920 && height <= 1080 { return .hd }
+		return width <= 2560 && height <= 1440 ? .qhd : .uhd
 	}
 
 	var fallback: Self? {
 		switch self {
-		case .wide: .compact
-		case .uhd: .hd
+		case .panorama, .wide: .compact
+		case .qhd, .uhd: .hd
 		default: nil
 		}
 	}

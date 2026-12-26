@@ -112,5 +112,5 @@ sealed record MotionPreviewPlan(Display[] Screens, Surface[] Canvases, Rectangle
     }
 
     internal static Size PreviewSource(Size canvas) =>
-        MotionLibrary.Best(canvas) is MotionFormat.Compact or MotionFormat.Wide ? new Size(3840, 900) : new Size(1920, 1080);
+        MotionLibrary.Smallest(MotionLibrary.Best(canvas)) == MotionFormat.Compact ? new Size(3840, 900) : new Size(1920, 1080);
 }

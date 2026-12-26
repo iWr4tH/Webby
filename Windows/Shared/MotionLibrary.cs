@@ -26,7 +26,7 @@ sealed record MoviePage(string Folder, Uri Address)
     }
 }
 
-enum MotionFormat { HD, UHD, Compact, Wide }
+enum MotionFormat { HD, QHD, UHD, Compact, Panorama, Wide }
 
 /// Only Webby's own per-clip folder is made available to the isolated video player.
 /// A preference contains an opaque ID, never a URL or an arbitrary file path.
@@ -45,8 +45,18 @@ sealed class MotionLibrary(string root)
     {
         if (canvas.Width <= 0 || canvas.Height <= 0) return MotionFormat.HD;
         if ((double)canvas.Width / canvas.Height >= 2.2)
-            return canvas.Width > 3840 || canvas.Height > 900 ? MotionFormat.Wide : MotionFormat.Compact;
-        return canvas.Width > 1920 || canvas.Height > 1080 ? MotionFormat.UHD : MotionFormat.HD;
+        {
+            if (canvas.Width <= 3840 && canvas.Height <= 900) return MotionFormat.Compact;
+            return canvas.Width <= 6400 && canvas.Height <= 1500 ? MotionFormat.Panorama : MotionFormat.Wide;
+        }
+        if (canvas.Width <= 1920 && canvas.Height <= 1080) return MotionFormat.HD;
+        return canvas.Width <= 2560 && canvas.Height <= 1440 ? MotionFormat.QHD : MotionFormat.UHD;
+    }
+
+    internal static MotionFormat Smallest(MotionFormat format)
+    {
+        return format is MotionFormat.Compact or MotionFormat.Panorama or MotionFormat.Wide
+            ? MotionFormat.Compact : MotionFormat.HD;
     }
 
     internal double? ImportedAspect(string? id)
@@ -207,12 +217,12 @@ sealed class MotionLibrary(string root)
         var format = clip.Imported ? MotionFormat.HD : Best(canvas);
         var stem = clip.Id + (format == MotionFormat.HD ? "" : format.ToString());
         var folder = Path.Combine(root, stem);
-        var fallback = format is MotionFormat.Wide or MotionFormat.UHD;
+        var fallback = format != Smallest(format);
         if (!clip.Imported)
         {
             Directory.CreateDirectory(folder);
             Extract(stem, "loop.mp4");
-            if (fallback) Extract(clip.Id + (format == MotionFormat.Wide ? "Compact" : ""), "fallback.mp4");
+            if (fallback) Extract(clip.Id + (Smallest(format) == MotionFormat.Compact ? "Compact" : ""), "fallback.mp4");
         }
         var player = Player.Replace("USE_FALLBACK", fallback ? "true" : "false");
         var page = Path.Combine(folder, "player.html");

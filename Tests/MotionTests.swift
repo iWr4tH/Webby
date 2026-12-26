@@ -111,6 +111,14 @@ struct MotionTests {
 				let audio = try await asset.loadTracks(withMediaType: .audio)
 				let video = try await asset.loadTracks(withMediaType: .video)
 				let size = try await video[0].load(.naturalSize)
+				let rate = try await video[0].load(.nominalFrameRate)
+				precondition(rate == 24 && video.count == 1)
+				if format == .panorama { precondition(size == CGSize(width: 6400, height: 1500)) }
+				if format == .qhd { precondition(size == CGSize(width: 2560, height: 1440)) }
+				if let fallback = format.fallback {
+					precondition(sources.last == clip.sources(for: fallback).first)
+					precondition(clip.previewSources(for: size).first == sources.last)
+				}
 				precondition(abs(duration.seconds - 20) < 0.01 && audio.isEmpty && MotionFormat.best(for: size) == format)
 			}
 			let sources = clip.sources(for: .wide)
@@ -143,7 +151,7 @@ struct MotionTests {
 		let scenes = library.bundled
 		for index in 0..<12 {
 			let clip = scenes[index % scenes.count]
-			let sources = clip.sources(for: .wide)
+			let sources = clip.sources(for: index % 4 < 2 ? .panorama : .wide)
 			slices[0].play(sources: sources)
 			for slice in slices.dropFirst() { slice.play(sources: sources, sharing: slices[0].playback) }
 			try await Task.sleep(for: .milliseconds(650))
