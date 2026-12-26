@@ -10,6 +10,9 @@ sealed class BrowserSurface : Form
     private readonly bool saver;
     private CoreWebView2Controller? controller;
     private Action? updateAddress;
+    private Action<MoviePage>? changePreview;
+    private Action<Size>? previewReady;
+    private Action<string, bool>? previewError;
     private readonly PageRecovery recovery = new();
     private readonly System.Windows.Forms.Timer retry = new();
     private Uri? requestedAddress;
@@ -36,6 +39,7 @@ sealed class BrowserSurface : Form
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             Health = "Failed";
+            previewError?.Invoke("Video unavailable. Choose another wallpaper.", false);
         }
     }
 
@@ -116,19 +120,50 @@ sealed class BrowserSurface : Form
     internal static async Task<CoreWebView2Environment> CreateEnvironmentAsync(string profile) =>
         await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
 
+    // Only gallery surfaces expose this path. A website, saver or desktop
+    // controller never inherits a gallery mapping or a gallery callback.
+    internal void Preview(MoviePage movie, Task<CoreWebView2Environment> environment,
+        Action<Size> ready, Action<string, bool> error)
+    {
+        if (desktop != null || saver || parent == 0) throw new InvalidOperationException();
+        previewReady = ready;
+        previewError = error;
+        if (changePreview != null) changePreview(movie);
+        else _ = BrowseAsync(_ => movie.Address, WallpaperLayout.Normal, environment, movie: movie);
+    }
+
     internal async Task BrowseAsync(Func<Size, Uri?> addressForViewport, WallpaperLayout layout,
         Task<CoreWebView2Environment>? environment, Action<string>? onStartupFailure = null,
-        MoviePage? movie = null, Action<bool>? movieReady = null, Action? invalidMovie = null)
+        MoviePage? movie = null)
     {
-        void Failure(string status)
+        void Failure(string status, bool invalidSource = false)
         {
             if (IsDisposed) return;
             ShowStatus(status);
-            movieReady?.Invoke(false);
+            previewError?.Invoke(status, invalidSource);
             onStartupFailure?.Invoke(status);
         }
 
-
+        if (previewReady != null && movie != null)
+        {
+            changePreview = next =>
+            {
+                var previous = movie;
+                movie = next;
+                navigation = 0;
+                // If creation is in flight the continuation below maps only the latest request.
+                if (controller == null) return;
+                var view = controller.CoreWebView2;
+                view.Stop();
+                controller.IsVisible = false;
+                if (previous.Address.Host != next.Address.Host)
+                {
+                    view.ClearVirtualHostNameToFolderMapping(previous.Address.Host);
+                    view.SetVirtualHostNameToFolderMapping(next.Address.Host, next.Folder, CoreWebView2HostResourceAccessKind.Deny);
+                }
+                updateAddress?.Invoke();
+            };
+        }
         if (movie is not null) message = "Loading video…";
         if (environment is null || addressForViewport(ClientSize) is null)
         {
@@ -163,22 +198,14 @@ sealed class BrowserSurface : Form
                 view.SetVirtualHostNameToFolderMapping(movie.Address.Host, movie.Folder, CoreWebView2HostResourceAccessKind.Deny);
                 view.DocumentTitleChanged += (_, _) =>
                 {
-                    if (IsDisposed) return;
-                    if (view.DocumentTitle.StartsWith("Playing ", StringComparison.Ordinal))
+                    if (IsDisposed || movie.Playback(view.Source, view.DocumentTitle) is not Size size) return;
+                    if (size.IsEmpty)
                     {
-                        var size = view.DocumentTitle[8..].Split('x');
-                        if (movie.ImportId != null && movieReady != null && size.Length == 2 &&
-                            int.TryParse(size[0], out int width) && int.TryParse(size[1], out int height))
-                            Preferences.Movies.RecordAspect(movie.ImportId, width, height);
-                        Health = view.DocumentTitle;
-                        movieReady?.Invoke(true);
+                        Failure("Can’t play this video. Try an H.264 MP4.", invalidSource: true);
+                        return;
                     }
-                    else if (view.DocumentTitle == "Unavailable")
-                    {
-                        const string message = "Can’t play this video. Try an H.264 MP4.";
-                        Failure(message);
-                        invalidMovie?.Invoke();
-                    }
+                    Health = $"Playing {size.Width}x{size.Height}";
+                    previewReady?.Invoke(size);
                 };
             }
             view.Settings.AreHostObjectsAllowed = false;
@@ -212,7 +239,7 @@ sealed class BrowserSurface : Form
                 {
                     if (movie is not null)
                     {
-                        Failure("Video unavailable. Choose another wallpaper.");
+                        Failure("Video unavailable. Choose another wallpaper.", invalidSource: true);
                         return;
                     }
                     bool disconnected = args.WebErrorStatus is CoreWebView2WebErrorStatus.ServerUnreachable
@@ -249,7 +276,7 @@ sealed class BrowserSurface : Form
                 if (IsDisposed) return;
                 Size viewport = BrowserViewport.CssSize(ClientSize, created.RasterizationScale, layout);
                 if (viewport.Width <= 0 || viewport.Height <= 0) return;
-                Uri? address = addressForViewport(viewport);
+                Uri? address = movie?.Address ?? addressForViewport(viewport);
                 if (address is null || string.Equals(address.AbsoluteUri, requestedAddress?.AbsoluteUri,
                     StringComparison.Ordinal)) return;
                 requestedAddress = address;
@@ -262,6 +289,8 @@ sealed class BrowserSurface : Form
             or WebView2RuntimeNotFoundException or IOException or UnauthorizedAccessException)
         {
             if (IsDisposed) return;
+            // A failed startup is no longer an in-flight controller creation.
+            if (controller == null) changePreview = null;
             string status = error is WebView2RuntimeNotFoundException
                 ? "Install the Microsoft Edge WebView2 Runtime from the Webby tray menu to show websites."
                 : "Webby couldn’t start the browser.";
@@ -305,6 +334,9 @@ sealed class BrowserSurface : Form
         {
             retry.Dispose();
             updateAddress = null;
+            changePreview = null;
+            previewReady = null;
+            previewError = null;
             controller?.Close();
             controller = null;
         }

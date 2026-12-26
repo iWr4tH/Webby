@@ -11,9 +11,15 @@ extension WallpaperLayout: Defaults.Serializable {
 	}
 
 	static var selectedScreens: [NSScreen] {
+		Defaults[.motionID] == nil ? screens(for: selectedDisplayIDs) : motionScreens
+	}
+
+	static var motionScreens: [NSScreen] {
+		screens(for: Defaults[.motionDisplayIDs] ?? NSScreen.screens.compactMap(\.uuid))
+	}
+
+	private static func screens(for ids: [UUID]) -> [NSScreen] {
 		let available = NSScreen.screens
-		let ids = Defaults[.motionID] == nil ? selectedDisplayIDs :
-			(Defaults[.motionDisplayIDs] ?? available.compactMap(\.uuid))
 		let selected = ids.compactMap { id in
 			available.first { $0.uuid == id }
 		}

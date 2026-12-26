@@ -9,7 +9,22 @@ sealed record MotionClip(string Id, string Title)
     internal bool Imported => Guid.TryParseExact(Id, "N", out _);
 }
 
-sealed record MoviePage(string Folder, Uri Address, string? ImportId);
+sealed record MoviePage(string Folder, Uri Address)
+{
+    internal MoviePage ForPreview() => this with { Address = new Uri(Address, "?preview=" + Guid.NewGuid().ToString("N")) };
+
+    // null means an unrelated event. Empty means the requested clip failed.
+    internal Size? Playback(string source, string title)
+    {
+        if (source != Address.AbsoluteUri || !title.EndsWith(Address.Query, StringComparison.Ordinal)) return null;
+        title = title[..^Address.Query.Length];
+        if (title == "Unavailable") return Size.Empty;
+        if (!title.StartsWith("Playing ", StringComparison.Ordinal)) return null;
+        var size = title[8..].Split('x');
+        return size.Length == 2 && int.TryParse(size[0], out int width) && int.TryParse(size[1], out int height)
+            && width > 0 && height > 0 ? new Size(width, height) : Size.Empty;
+    }
+}
 
 enum MotionFormat { HD, UHD, Compact, Wide }
 
@@ -47,16 +62,6 @@ sealed class MotionLibrary(string root)
         return 16.0 / 9;
     }
 
-    internal void RecordAspect(string id, int width, int height)
-    {
-        if (width <= 0 || height <= 0 || Find(id) is not { Imported: true }) return;
-        try
-        {
-            File.WriteAllText(Path.Combine(root, id, "aspect.txt"), ((double)width / height).ToString(CultureInfo.InvariantCulture));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-    }
-
     internal MotionClip? Find(string? id)
     {
         var builtIn = Bundled.FirstOrDefault(clip => clip.Id == id);
@@ -78,8 +83,10 @@ sealed class MotionLibrary(string root)
             .OfType<MotionClip>().Where(clip => clip.Imported).OrderBy(clip => clip.Title).ToArray();
     }
 
-    internal MotionClip Import(string path)
+    // A staged copy has no title.txt and is invisible to Find, Imports and the desktop.
+    internal MotionClip Stage(string path, CancellationToken cancellation)
     {
+        cancellation.ThrowIfCancellationRequested();
         using var input = File.OpenRead(path);
         Span<byte> header = stackalloc byte[12];
         input.ReadExactly(header);
@@ -92,14 +99,74 @@ sealed class MotionLibrary(string root)
         Directory.CreateDirectory(folder);
         try
         {
-            using (var output = File.Create(Path.Combine(folder, "loop.mp4"))) input.CopyTo(output);
-            File.WriteAllText(Path.Combine(folder, "title.txt"), clip.Title);
+            File.WriteAllText(Path.Combine(folder, "title.pending"), clip.Title);
+            Copy(input, Path.Combine(folder, "loop.mp4"), cancellation);
             return clip;
         }
         catch
         {
             Directory.Delete(folder, recursive: true);
             throw;
+        }
+    }
+
+    private static void Copy(Stream input, string path, CancellationToken cancellation)
+    {
+        using var output = File.Create(path);
+        var buffer = new byte[1024 * 1024];
+        int bytes;
+        do
+        {
+            cancellation.ThrowIfCancellationRequested();
+            bytes = input.Read(buffer);
+            output.Write(buffer, 0, bytes);
+        } while (bytes != 0);
+    }
+
+    internal string MovieFile(MotionClip clip) => clip.Imported
+        ? Path.Combine(root, clip.Id, "loop.mp4") : throw new IOException("Expected an imported movie.");
+
+    private string PendingFolder(MotionClip clip)
+    {
+        var folder = Path.GetDirectoryName(MovieFile(clip))!;
+        if (File.Exists(Path.Combine(folder, "title.txt")) ||
+            !File.Exists(Path.Combine(folder, "title.pending"))) throw new IOException("Missing staged video.");
+        return folder;
+    }
+
+    internal void Commit(MotionClip clip, Size size)
+    {
+        var folder = PendingFolder(clip);
+        if (size.Width <= 0 || size.Height <= 0 || !File.Exists(MovieFile(clip))) throw new IOException("Missing video.");
+        File.WriteAllText(Path.Combine(folder, "aspect.txt"), ((double)size.Width / size.Height).ToString(CultureInfo.InvariantCulture));
+        File.Move(Path.Combine(folder, "title.pending"), Path.Combine(folder, "title.txt"));
+    }
+
+    // A decoder may briefly hold the MP4 after its controller is closed. Leave
+    // the marker until last so a later gallery can recover interrupted copies.
+    internal void Discard(MotionClip clip)
+    {
+        lock (preparation)
+        {
+            var folder = PendingFolder(clip);
+            File.Delete(MovieFile(clip));
+            File.Delete(Path.Combine(folder, "player.html"));
+            File.Delete(Path.Combine(folder, "aspect.txt"));
+            File.Delete(Path.Combine(folder, "title.pending"));
+            Directory.Delete(folder);
+        }
+    }
+
+    internal void CleanInterruptedImports()
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var folder in Directory.EnumerateDirectories(root))
+        {
+            var clip = new MotionClip(Path.GetFileName(folder), "");
+            var pending = Path.Combine(folder, "title.pending");
+            if (!clip.Imported || !File.Exists(pending) || File.GetLastWriteTimeUtc(pending) > DateTime.UtcNow.AddDays(-1)) continue;
+            try { Discard(clip); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -115,24 +182,42 @@ sealed class MotionLibrary(string root)
         Directory.Delete(folder);
     }
 
-    internal MoviePage Prepare(string id, Size canvas = default)
+    internal MoviePage PreparePending(MotionClip clip)
     {
-        var clip = Find(id) ?? throw new IOException("Video unavailable.");
+        PendingFolder(clip);
+        return Prepare(clip, default, CancellationToken.None);
+    }
+
+    internal MoviePage Prepare(string id, Size canvas = default, CancellationToken cancellation = default) =>
+        Prepare(Find(id) ?? throw new IOException("Video unavailable."), canvas, cancellation);
+
+    private readonly object preparation = new();
+
+    private MoviePage Prepare(MotionClip clip, Size canvas, CancellationToken cancellation)
+    {
+        lock (preparation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return WritePage(clip, canvas, cancellation);
+        }
+    }
+
+    private MoviePage WritePage(MotionClip clip, Size canvas, CancellationToken cancellation)
+    {
         var format = clip.Imported ? MotionFormat.HD : Best(canvas);
         var stem = clip.Id + (format == MotionFormat.HD ? "" : format.ToString());
         var folder = Path.Combine(root, stem);
-        Directory.CreateDirectory(folder);
         var fallback = format is MotionFormat.Wide or MotionFormat.UHD;
         if (!clip.Imported)
         {
+            Directory.CreateDirectory(folder);
             Extract(stem, "loop.mp4");
             if (fallback) Extract(clip.Id + (format == MotionFormat.Wide ? "Compact" : ""), "fallback.mp4");
         }
         var player = Player.Replace("USE_FALLBACK", fallback ? "true" : "false");
         var page = Path.Combine(folder, "player.html");
         if (!File.Exists(page) || File.ReadAllText(page) != player) File.WriteAllText(page, player);
-        return new MoviePage(folder, new Uri($"https://{stem.ToLowerInvariant()}.webby.invalid/player.html"),
-            clip.Imported ? clip.Id : null);
+        return new MoviePage(folder, new Uri($"https://{stem.ToLowerInvariant()}.webby.invalid/player.html"));
 
         void Extract(string asset, string target)
         {
@@ -142,7 +227,7 @@ sealed class MotionLibrary(string root)
             string temporary = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                using (var output = File.Create(temporary)) source.CopyTo(output);
+                Copy(source, temporary, cancellation);
                 File.Move(temporary, file, overwrite: true);
             }
             finally { File.Delete(temporary); }
@@ -154,24 +239,21 @@ sealed class MotionLibrary(string root)
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
         <title>Loading</title>
         <style>
-        body{margin:0;background:#000;display:grid;height:100vh;place-items:center}
+        body{margin:0;background:#000;overflow:hidden}
         video{display:block;width:100vw;height:100vh;object-fit:cover}
-        .row{position:relative;width:min(100vw,533.333vh);aspect-ratio:16/3}
-        .row video{width:100%;height:100%}
-        .row:after{content:"";position:absolute;inset:0 33.333%;border-inline:3px solid black}
         </style>
         <main><video autoplay muted loop playsinline disablepictureinpicture></video></main>
         <script>
-        if (location.search === '?preview=3') document.querySelector('main').className = 'row';
+        const request = location.search;
         const video = document.querySelector('video');
         let fallback = USE_FALLBACK;
         video.onerror = () => {
-            if (!fallback) { document.title = 'Unavailable'; return; }
+            if (!fallback) { document.title = 'Unavailable' + request; return; }
             fallback = false;
             video.src = 'fallback.mp4';
         };
-        video.onplaying = () => document.title = video.videoWidth > 0
-            ? 'Playing ' + video.videoWidth + 'x' + video.videoHeight : 'Unavailable';
+        video.onplaying = () => document.title = (video.videoWidth > 0 && video.videoHeight > 0
+            ? 'Playing ' + video.videoWidth + 'x' + video.videoHeight : 'Unavailable') + request;
         video.src = 'loop.mp4';
         </script></html>
         """;

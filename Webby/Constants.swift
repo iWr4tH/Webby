@@ -28,6 +28,7 @@ extension Defaults.Keys {
 	static let wallpaperWebsiteIDs = Key<[String: UUID]>("wallpaperWebsiteIDs", default: [:])
 	static let motionLayout = Key<WallpaperLayout>("motionLayout", default: .automatic)
 	static let motionDisplayIDs = Key<[UUID]?>("motionDisplayIDs")
+	static let lastMotionID = Key<String?>("lastMotionID")
 	static let motionID = Key<String?>("motionID")
 	static let wallpaperLayout = Key<WallpaperLayout>("wallpaperLayout", default: .normal)
 	static let deactivateOnBattery = Key<Bool>("deactivateOnBattery", default: false)

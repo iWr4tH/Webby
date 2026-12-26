@@ -8,20 +8,22 @@ Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tr
 
 ### Moving wallpapers
 
-Open **Webby.exe**. On the **Wallpaper** tab, choose **Moving Wallpapers…**. Preview **Northern Fjord** or **Orbital Dawn**, then choose **Set Wallpaper**. Both scenes play in silent 20-second loops offline. Quit Webby to reveal the system wallpaper.
+Open **Webby.exe** and select **Wallpaper → Moving Wallpaper**. Select a thumbnail to preview **Northern Fjord**, **Orbital Dawn** or an imported video. The outline follows your selection. **Current** marks the applied scene. The built-in scenes play offline in silent 20-second loops.
 
-**Import MP4…** copies a video into Webby’s local library. For both platforms, choose H.264 MP4. Webby mutes imported audio. Canceling a preview leaves your imports in the library. Choose another wallpaper before using **Remove…** to discard a copy. Your original stays untouched.
+**My displays** shows the selected screens in their desktop positions, including gaps. **One display** compares the first selected screen. This switch affects only the preview. The summary beside **Cancel** describes the layout that **Set Wallpaper** applies immediately. Press Escape to cancel. To change scenes later, use **Choose…** beside the active thumbnail.
 
-**Automatic** is the default for moving wallpapers. It follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture. Choose **Preview three displays** in the gallery to see how a built-in scene looks across three 16∶9 monitors. The two dividers only appear in the preview.
+**Import MP4…** copies a video into Webby’s local library. Choose H.264 MP4 for both platforms. Webby mutes imported audio. **Cancel Import** stops a copy in progress. Completed imports stay in the library when you cancel the gallery. Select an imported thumbnail and choose **Remove…** to discard the copy. Change wallpapers first if it’s current. Your original stays untouched.
+
+**Automatic** follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture.
 
 The player scales uniformly to fill the screen and trims the edges when the proportions differ. For example, three 2560 × 1440 displays show a centered 7680 × 1440 section of the 7680 × 1800 panorama. A 6000 × 1800 desktop keeps the full height. A smaller video with the same proportions is available if the larger version cannot play.
 
-Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. Click **Apply** after changing your layout or choosing **Use Website**. Website and screen saver selections stay separate.
+Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. Click **Apply** after editing the layout or switching back to **Website**. The gallery’s **Set Wallpaper** enables the wallpaper immediately and uses the moving wallpaper layout. Pending website edits stay in Settings until you apply them in **Website**. Webby remembers each source’s layout and displays and reopens the gallery on the last scene. Screen saver settings stay separate.
 
 ### Website wallpapers
 
 1. Extract the download and open **Webby.exe**.
-2. On the **Wallpaper** tab, check **Show wallpaper** and enter the website.
+2. On the **Wallpaper** tab, check **Show wallpaper**, choose **Website** and enter the website.
 3. Check the displays to use and pick a layout, then click **Apply**.
 
 | Layout | What you see |

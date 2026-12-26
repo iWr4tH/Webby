@@ -47,30 +47,54 @@ extension SSApp {
 
 private struct WallpaperSettings: View {
 	@Default(.motionID) private var motionID
+	@Default(.motionLayout) private var motionLayout
 	@ObservedObject private var app = AppState.shared
 	@State private var gallery = false
+	@State private var active: MotionClip?
 
 	var body: some View {
 		Form {
 			Section {
-				HStack {
-					Button { gallery = true } label: {
-						Label("Moving Wallpapers…", systemImage: "play.rectangle")
+				Picker("Wallpaper source", selection: Binding(
+					get: { motionID != nil || gallery },
+					set: { moving in
+						if moving { gallery = true } else { motionID = nil }
 					}
-					if let motionID {
-						Text(MotionLibrary.current.clip(id: motionID)?.title ?? "Unavailable")
-							.fontWeight(.medium).lineLimit(1)
-						Spacer()
-						Button("Use Website") { self.motionID = nil }
-					}
+				)) {
+					Text("Website").tag(false)
+					Text("Moving Wallpaper").tag(true)
 				}
+				.labelsHidden().pickerStyle(.segmented)
 				.sheet(isPresented: $gallery) {
-					MotionGallery(activeID: motionID) { motionID = $0 }
+					MotionGallery(activeID: motionID, lastID: Defaults[.lastMotionID], layout: motionLayout, screens: {
+						WallpaperLayout.motionScreens.map {
+							MotionDisplay(frame: WallpaperLayout.frame(for: $0), scale: $0.backingScaleFactor)
+						}
+					}) { motionID = $0 }
 				}
-				if motionID == nil {
+				.task(id: motionID) {
+					let id = motionID
+					let clip = await Task.detached { id.flatMap { MotionLibrary.current.clip(id: $0) } }.value
+					if !Task.isCancelled { active = clip }
+				}
+				if let motionID {
+					HStack(spacing: 12) {
+						if let active, active.id == motionID {
+							MotionThumbnail(clip: active)
+								.frame(width: 94, height: 56).clipShape(RoundedRectangle(cornerRadius: 7))
+						}
+						VStack(alignment: .leading, spacing: 4) {
+							Text(active?.id == motionID ? active?.title ?? "Unavailable" : "Moving Wallpaper")
+								.font(.headline).lineLimit(1).truncationMode(.middle)
+							Text(app.motionSummary).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+						}
+						Spacer()
+						Button("Choose…") { gallery = true }
+							.accessibilityLabel("Choose moving wallpaper")
+					}
+					if let error = app.motionError { Text(error).foregroundStyle(.red) }
+				} else {
 					WallpaperWebsiteSetting()
-				} else if let error = app.motionError {
-					Text(error).foregroundStyle(.red)
 				}
 			} header: {
 				Text("Source")
@@ -401,10 +425,6 @@ private struct WallpaperDisplaySettings: View {
 		Text(moving ? motionLayout.motionDescription : layout.description)
 			.font(.callout)
 			.foregroundStyle(.secondary)
-
-		if moving && !app.motionSummary.isEmpty {
-			Text(app.motionSummary).font(.callout.weight(.medium)).monospacedDigit()
-		}
 
 		ForEach(displays) { display in
 			HStack {

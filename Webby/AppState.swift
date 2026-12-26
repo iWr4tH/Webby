@@ -203,6 +203,8 @@ final class AppState: ObservableObject {
 		let screens = WallpaperLayout.selectedScreens
 
 		guard let first = screens.first else {
+			primaryDisplayID = nil
+			motionSummary = "Waiting for a display"
 			activePages = [:]
 			// Clear the requested URL too, so reconnecting reloads even at the same size.
 			webViewController.loadURL("about:blank")
@@ -236,7 +238,7 @@ final class AppState: ObservableObject {
 			switch layout {
 			case .span: motionSummary = "Spanning \(screens.count) displays" + (uniform ? " · \(pixels)" : " · mixed scales")
 			case .normal: motionSummary = "One display · \(pixels)"
-			default: motionSummary = "Filling each display separately"
+			default: motionSummary = screens.count == 1 ? "One display · \(pixels)" : "Repeating on \(screens.count) displays"
 			}
 		}
 		isSpanSplitAcrossWindows = layout == .span && WallpaperGeometry.spansWithWindowPerDisplay(
@@ -315,11 +317,12 @@ final class AppState: ObservableObject {
 
 		motionError = nil
 		if let id = Defaults[.motionID] {
+			guard !NSScreen.screens.isEmpty else { return }
 			// Website preferences may change while their views are detached.
 			recreateOnEnable = true
 			let clip = MotionLibrary.current.clip(id: id)
 			statusItemButton.toolTip = clip?.title
-			var shared: MotionPlayback?
+			var shared = MotionPlaybackGroup()
 			func display(on window: DesktopWindow, using controller: WebViewController, displayID: UUID?) {
 				let format = spanFormat ?? displayID.flatMap { individualFormats[$0] } ?? .hd
 				let sources = clip?.sources(for: format) ?? []
@@ -332,8 +335,10 @@ final class AppState: ObservableObject {
 					return
 				}
 				if force { window.stopMovie() }
-				let playback = window.showMovie(sources, sharing: shared)
-				if isSpanSplitAcrossWindows { shared = playback }
+				let playback = window.showMovie(sources, sharing: &shared)
+				playback.onFailure = { [weak self] in
+					self?.motionError = "Video unavailable. Choose another wallpaper."
+				}
 			}
 			display(on: desktopWindow, using: webViewController, displayID: primaryDisplayID)
 			for (id, surface) in secondarySurfaces {

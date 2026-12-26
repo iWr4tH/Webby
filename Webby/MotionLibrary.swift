@@ -1,5 +1,7 @@
 import Foundation
 import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 
 struct MotionClip: Identifiable, Equatable {
 	let id: String
@@ -8,13 +10,21 @@ struct MotionClip: Identifiable, Equatable {
 	let poster: URL?
 	var imported: Bool { UUID(uuidString: id) != nil }
 
-	var importedAspect: CGFloat? {
-		guard imported else { return nil }
+	var importedAspect: CGFloat?
+
+	static func aspect(of url: URL) -> CGFloat {
 		let sidecar = url.deletingLastPathComponent().appendingPathComponent("aspect.txt")
 		guard let value = try? String(contentsOf: sidecar, encoding: .utf8),
 			let aspect = Double(value), aspect.isFinite, aspect > 0
 		else { return 16.0 / 9 } // Legacy imports can always use manual Span.
 		return aspect
+	}
+
+	// Keep the desktop framing while using the smaller variant in the gallery.
+	func previewSources(for canvas: CGSize) -> [URL] {
+		let best = MotionFormat.best(for: canvas)
+		let family: MotionFormat = best == .wide || best == .compact ? .wide : .uhd
+		return sources(for: family).reversed()
 	}
 
 	func sources(for format: MotionFormat) -> [URL] {
@@ -59,7 +69,8 @@ struct MotionLibrary {
 		guard FileManager.default.isReadableFile(atPath: movie.path),
 			let title = try? String(contentsOf: folder.appendingPathComponent("title.txt"), encoding: .utf8)
 		else { return nil }
-		return MotionClip(id: id, title: title, url: movie, poster: nil)
+		return MotionClip(id: id, title: title, url: movie, poster: folder.appendingPathComponent("poster.jpg"),
+			importedAspect: MotionClip.aspect(of: movie))
 	}
 
 	enum Failure: LocalizedError {
@@ -101,15 +112,45 @@ struct MotionLibrary {
 		let title = source.deletingPathExtension().lastPathComponent
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		do {
-			try FileManager.default.copyItem(at: source, to: movie)
+			try Self.copy(source, to: movie)
 			let aspect = try await Self.validate(movie)
+			let poster = folder.appendingPathComponent("poster.jpg")
+			let frame = try await Self.firstFrame(movie)
+			try Task.checkCancellation()
+			if let output = CGImageDestinationCreateWithURL(poster as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+				CGImageDestinationAddImage(output, frame, nil)
+				_ = CGImageDestinationFinalize(output)
+			}
+			try Task.checkCancellation()
 			try String(aspect).write(to: folder.appendingPathComponent("aspect.txt"), atomically: true, encoding: .utf8)
 			try title.write(to: folder.appendingPathComponent("title.txt"), atomically: true, encoding: .utf8)
-			return MotionClip(id: id, title: title, url: movie, poster: nil)
+			try Task.checkCancellation()
+			return MotionClip(id: id, title: title, url: movie, poster: poster, importedAspect: aspect)
 		} catch {
 			try? FileManager.default.removeItem(at: folder)
 			throw error
 		}
+	}
+
+	private static func copy(_ source: URL, to movie: URL) throws {
+		try Task.checkCancellation()
+		let input = try FileHandle(forReadingFrom: source)
+		defer { try? input.close() }
+		guard FileManager.default.createFile(atPath: movie.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+		let output = try FileHandle(forWritingTo: movie)
+		defer { try? output.close() }
+		while let data = try input.read(upToCount: 1024 * 1024), !data.isEmpty {
+			try Task.checkCancellation()
+			try output.write(contentsOf: data)
+		}
+		try Task.checkCancellation()
+	}
+
+	static func firstFrame(_ movie: URL) async throws -> CGImage {
+		let generator = AVAssetImageGenerator(asset: AVURLAsset(url: movie))
+		generator.appliesPreferredTrackTransform = true
+		generator.maximumSize = CGSize(width: 720, height: 720)
+		return try await generator.image(at: .zero).image
 	}
 
 	func remove(_ clip: MotionClip) throws {

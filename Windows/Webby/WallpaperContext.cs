@@ -14,6 +14,7 @@ sealed class WallpaperContext : ApplicationContext
     private Display[] connected = Displays.Connected();
     private WallpaperSettings desired = Preferences.Wallpaper();
     private DesktopTarget? target;
+    private CancellationTokenSource? preparing;
     private bool exiting;
     private bool sessionLocked;
     private WallpaperActivity lastActivity;
@@ -131,7 +132,7 @@ sealed class WallpaperContext : ApplicationContext
         }
     }
 
-    private void Render()
+    private async void Render()
     {
         ClearWallpaper();
         lastActivity = GetActivity();
@@ -165,7 +166,6 @@ sealed class WallpaperContext : ApplicationContext
         var layout = moving ? WallpaperPlan.ResolveMotion(selected, current.MotionLayout,
             Preferences.Movies.ImportedAspect(current.MotionId)) : current.Layout;
         Surface[] plan = WallpaperPlan.Create(selected, layout);
-        var environment = BrowserSurface.CreateEnvironmentAsync(moving ? Preferences.MovieProfile : Preferences.WallpaperProfile);
         var saved = moving ? current.MotionDisplays : current.Displays;
         bool savedDisplayMissing = saved is { Length: > 0 }
             && !connected.Any(display => saved.Contains(display.Id, StringComparer.OrdinalIgnoreCase));
@@ -177,12 +177,34 @@ sealed class WallpaperContext : ApplicationContext
             _ => "Filling each display separately"
         };
         settings.SetStatus(savedDisplayMissing ? "Using the primary display until a selected display reconnects." : info);
+        var token = CancellationToken.None;
         try
         {
+            MoviePage[]? movies = null;
+            if (current.MotionId is string id)
+            {
+                preparing = new CancellationTokenSource();
+                token = preparing.Token;
+                movies = await Task.Run(() =>
+                {
+                    var prepared = new Dictionary<MotionFormat, MoviePage>();
+                    return plan.Select(surface =>
+                    {
+                        var size = surface.Bounds.Size;
+                        var format = Guid.TryParseExact(id, "N", out _) ? MotionFormat.HD : MotionLibrary.Best(size);
+                        if (!prepared.TryGetValue(format, out var movie))
+                            prepared[format] = movie = Preferences.Movies.Prepare(id, size, token);
+                        return movie;
+                    }).ToArray();
+                }, token);
+                // Lock, sleep, display changes or a new selection can supersede an extraction.
+                if (token.IsCancellationRequested) return;
+            }
+            var environment = BrowserSurface.CreateEnvironmentAsync(moving ? Preferences.MovieProfile : Preferences.WallpaperProfile);
             for (int index = 0; index < plan.Length; index++)
             {
                 Surface surface = plan[index];
-                var movie = current.MotionId is string id ? Preferences.Movies.Prepare(id, surface.Bounds.Size) : null;
+                var movie = movies?[index];
                 var page = new BrowserSurface(target);
                 pages.Add(page);
                 page.Place(surface);
@@ -193,8 +215,10 @@ sealed class WallpaperContext : ApplicationContext
                     layout, environment, settings.SetStatus, movie);
             }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            if (token.IsCancellationRequested) return;
             ClearWallpaper();
             settings.SetStatus("Video unavailable. Choose another wallpaper.");
         }
@@ -207,6 +231,9 @@ sealed class WallpaperContext : ApplicationContext
 
     private void ClearWallpaper()
     {
+        preparing?.Cancel();
+        preparing?.Dispose();
+        preparing = null;
         settings.ClearPages();
         foreach (BrowserSurface page in pages) page.Dispose();
         pages.Clear();

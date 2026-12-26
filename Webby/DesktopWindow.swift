@@ -8,15 +8,16 @@ final class DesktopWindow: NSWindow {
 	private let wallpaperView = NSView()
 	private var motion: MotionView?
 
-	func showMovie(_ sources: [URL], sharing: MotionPlayback?) -> MotionPlayback? {
+	func showMovie(_ sources: [URL], sharing group: inout MotionPlaybackGroup) -> MotionPlayback {
 		let view = motion ?? MotionView(frame: wallpaperView.bounds)
 		if motion == nil {
 			motion = view
 			wallpaperView.subviews = [view]
 			layOutWebView()
 		}
-		view.play(sources: sources, sharing: sharing)
-		return view.playback
+		let playback = group.playback(for: sources, reusing: view.playback)
+		view.play(sources: sources, sharing: playback)
+		return playback
 	}
 
 	func stopMovie() {

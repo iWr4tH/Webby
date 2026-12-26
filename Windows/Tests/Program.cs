@@ -212,15 +212,28 @@ try
     {
         var page = movies.Prepare(clip.Id);
         Expect(page.Address.Host.EndsWith(".webby.invalid") && page.Address.AbsolutePath == "/player.html", "Local player URL.");
+        var previewA = page.ForPreview();
+        var previewB = page.ForPreview();
+        Expect(previewA.Folder == page.Folder && previewA.Address.Host == page.Address.Host && previewA != previewB,
+            "Repeated selections keep folder isolation with a fresh request.");
+        Expect(previewB.Playback(previewA.Address.AbsoluteUri, "Playing 1920x1080" + previewA.Address.Query) == null
+            && previewB.Playback(previewB.Address.AbsoluteUri, "Unavailable" + previewA.Address.Query) == null,
+            "Late playback messages cannot enable Set or reject a newer selection.");
+        Expect(previewB.Playback(previewB.Address.AbsoluteUri, "Playing 1920x1080" + previewB.Address.Query) == new Size(1920, 1080)
+            && previewB.Playback(previewB.Address.AbsoluteUri, "Unavailable" + previewB.Address.Query) == Size.Empty
+            && page.Playback(page.Address.AbsoluteUri, "Playing 3840x900") == new Size(3840, 900), "Recognize preview and desktop status.");
         using var bundled = MotionLibrary.Resource(clip.Id + ".mp4");
         using var poster = MotionLibrary.Resource(clip.Id + ".jpg");
         var file = Path.Combine(page.Folder, "loop.mp4");
         Expect(poster.Length > 1024 && bundled.Length == new FileInfo(file).Length && bundled.Length > 1024, "Embedded movie and poster.");
         Expect(File.ReadAllText(Path.Combine(page.Folder, "player.html")).Contains("autoplay muted loop"), "Silent loop markup.");
-        var imported = movies.Import(file);
+        var imported = movies.Stage(file, CancellationToken.None);
+        Expect(movies.Find(imported.Id) == null && movies.Imports().Length == 0, "A copy awaiting playback is not a wallpaper.");
+        var staged = movies.PreparePending(imported);
+        Expect(staged.Address.Host != page.Address.Host && staged.Folder != page.Folder, "Validation stays isolated.");
+        movies.Commit(imported, new Size(6000, 1800));
         Expect(movies.Imports().Single() == imported && movies.Find(imported.Id) == imported, "Round-trip imported clip.");
         Expect(movies.Prepare(imported.Id).Folder != page.Folder, "Import uses its own folder.");
-        movies.RecordAspect(imported.Id, 6000, 1800);
         Expect(movies.ImportedAspect(imported.Id) == 6000.0 / 1800, "Import remembers its playback dimensions.");
         var panorama = movies.Prepare(clip.Id, new Size(6000, 1800));
         var high = movies.Prepare(clip.Id, new Size(3840, 2160));
@@ -240,8 +253,22 @@ try
     }
     string invalid = Path.Combine(motionRoot.FullName, "invalid.mp4");
     File.WriteAllText(invalid, "this is no video file");
-    try { movies.Import(invalid); throw new InvalidOperationException("Invalid MP4 accepted."); }
+    try { movies.Stage(invalid, CancellationToken.None); throw new InvalidOperationException("Invalid MP4 accepted."); }
     catch (IOException) { Expect(movies.Imports().Length == 0, "No incomplete copy."); }
+    File.WriteAllBytes(invalid, "0000ftypfake MP4"u8.ToArray());
+    var rejected = movies.Stage(invalid, CancellationToken.None);
+    var pending = movies.PreparePending(rejected);
+    try { movies.Commit(rejected, Size.Empty); throw new InvalidOperationException("Accepted missing video dimensions."); }
+    catch (IOException) { Expect(movies.Imports().Length == 0, "A damaged video never becomes a saved import."); }
+    movies.Discard(rejected);
+    Expect(!Directory.Exists(pending.Folder) && File.Exists(invalid), "Closing before validation discards just the copy.");
+    var interrupted = movies.Stage(invalid, CancellationToken.None);
+    var folder = movies.PreparePending(interrupted).Folder;
+    File.SetLastWriteTimeUtc(Path.Combine(folder, "title.pending"), DateTime.UtcNow.AddDays(-2));
+    movies.CleanInterruptedImports();
+    Expect(!Directory.Exists(folder), "Interrupted staging folders can be recovered.");
+    try { movies.Stage(invalid, new CancellationToken(true)); throw new InvalidOperationException("Copied after cancellation."); }
+    catch (OperationCanceledException) { Expect(movies.Imports().Length == 0, "Cancelled copy stays out of the library."); }
     var old = System.Text.Json.JsonSerializer.Deserialize<WallpaperSettings>("""{"Address":"https://example.org","Layout":0,"Displays":[],"Enabled":true}""");
     Expect(old != null && old.MotionId == null && old.Address == "https://example.org", "Old settings default to websites.");
     var updated = old! with { MotionId = "Fjord" };
@@ -277,3 +304,40 @@ Expect(autoSettings.Selected([hd[0]]).Length == 1 && autoSettings.Selected(hd).L
 Expect((autoSettings with { MotionDisplays = ["2"] }).Selected(hd).Single().Id == "2", "Manual movie selection.");
 Expect((autoSettings with { MotionId = null }).Selected(hd).Single().Id == "1", "Restore website selections.");
 Console.WriteLine("Automatic layout and resolution selection passed.");
+
+Display[] staggered = [
+    new("left", new(-1920, 360, 1920, 1080)),
+    new("center", new(0, 0, 2560, 1440)),
+    new("right", new(2560, 360, 1920, 1080))
+];
+var gallery = MotionPreviewPlan.Create(staggered, auto, null, false);
+var area = new Size(640, 144);
+Expect(gallery.Canvases.Length == 1 && gallery.Summary == "Automatic · Spanning 3 displays", "Preview uses resolved layout.");
+Expect(gallery.Fit(staggered[0].Bounds, area) == new Rectangle(0, 36, 192, 108)
+    && gallery.Fit(staggered[1].Bounds, area) == new Rectangle(192, 0, 256, 144)
+    && gallery.Fit(staggered[2].Bounds, area) == new Rectangle(448, 36, 192, 108), "Proportional bottom-aligned preview.");
+var compare = MotionPreviewPlan.Create(staggered, auto, null, true);
+Expect(compare.Bounds == staggered[0].Bounds && compare.Summary == gallery.Summary, "One-display comparison leaves the applied plan intact.");
+var gap = MotionPreviewPlan.Create([hd[0], hd[2]], auto, null, false);
+Expect(gap.Canvases.Length == 2 && gap.Fit(hd[2].Bounds, new Size(960, 180)).Left == 640, "Keep the missing screen's gap.");
+Expect(MotionPreviewPlan.Create(staggered, auto, 16.0 / 9, false).Canvases.Length == 3, "Repeat a standard import.");
+Expect(MotionPreviewPlan.Create(staggered, WallpaperLayout.Normal, null, false).Screens.Length == 1, "One display honors selection order.");
+Expect(MotionPreviewPlan.Create([], auto, null, false).Canvases.Length == 0, "No preview controller with no screens.");
+Expect(MotionPreviewPlan.PreviewSource(gallery.Bounds.Size) == new Size(3840, 900)
+    && MotionPreviewPlan.PreviewSource(staggered[1].Bounds.Size) == new Size(1920, 1080), "Preview uses the smaller matching variant.");
+var applied = new WallpaperSettings("https://example.org", WallpaperLayout.Normal, ["1"], true, MotionId: "Fjord");
+var edits = applied.RememberLayout(true, WallpaperLayout.Repeat, hd, ["2"])
+    .RememberLayout(false, WallpaperLayout.Span, hd, ["1", "3"]) with { Address = "https://new.example", DisplayWebsites = displayWebsites };
+var changed = applied.ApplySource(edits, "Orbit");
+Expect(changed.MotionId == "Orbit" && changed.MotionLayout == WallpaperLayout.Repeat && changed.Selected(hd).Single() == hd[1]
+    && changed.Address == applied.Address && changed.DisplayWebsites == null && changed.Layout == applied.Layout,
+    "Set commits motion without committing pending website changes.");
+var restored = changed.ApplySource(edits, null);
+Expect(restored.MotionId == null && restored.LastMotionId == "Orbit" && restored.MotionDisplays!.Single() == "2"
+    && restored.Layout == WallpaperLayout.Span && restored.Displays.SequenceEqual(["1", "3"]) && restored.Address == edits.Address,
+    "Returning to a website preserves motion and applies website edits.");
+Expect(edits.RememberLayout(true, auto, hd, ["1", "2", "3"]).MotionDisplays == null, "Follow new displays after checking all.");
+Expect(edits.RememberLayout(true, auto, [hd[0]], []).MotionDisplays!.Single() == "2", "Keep a disconnected choice.");
+Expect(edits.RememberLayout(true, auto, [hd[1]], ["2"]).MotionDisplays!.Single() == "2",
+    "Disconnecting the other displays does not silently opt into follow-all.");
+Console.WriteLine("Gallery geometry and independent source drafts passed.");

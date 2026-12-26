@@ -85,3 +85,32 @@ static class WallpaperPlan
             Website.ForDisplay(null, assignments, id, new Size(100, 100)) is not null);
     }
 }
+
+/// Keep the desktop's pixel coordinates until the last step, including holes
+/// between displays. Resizing the preview never changes the chosen variant.
+sealed record MotionPreviewPlan(Display[] Screens, Surface[] Canvases, Rectangle Bounds, string Summary)
+{
+    internal static MotionPreviewPlan Create(Display[] selected, WallpaperLayout requested, double? aspect, bool one)
+    {
+        var resolved = WallpaperPlan.ResolveMotion(selected, requested, aspect);
+        var screens = one || resolved == WallpaperLayout.Normal ? selected.Take(1).ToArray() : selected;
+        var canvases = WallpaperPlan.Create(screens, one ? WallpaperLayout.Normal : resolved);
+        var bounds = screens.Length == 0 ? Rectangle.Empty : screens.Select(s => s.Bounds).Aggregate(Rectangle.Union);
+        var summary = requested == WallpaperLayout.Automatic ? "Automatic · " : "";
+        summary += selected.Length <= 1 || resolved == WallpaperLayout.Normal ? "One display"
+            : resolved == WallpaperLayout.Span ? $"Spanning {selected.Length} displays" : $"Repeating on {selected.Length} displays";
+        return new(screens, canvases, bounds, selected.Length == 0 ? "Waiting for a display" : summary);
+    }
+
+    internal Rectangle Fit(Rectangle frame, Size area)
+    {
+        if (Bounds.IsEmpty || area.Width <= 0 || area.Height <= 0) return Rectangle.Empty;
+        double scale = Math.Min((double)area.Width / Bounds.Width, (double)area.Height / Bounds.Height);
+        int X(int x) => (int)Math.Round((area.Width - Bounds.Width * scale) / 2 + (x - Bounds.Left) * scale);
+        int Y(int y) => (int)Math.Round((area.Height - Bounds.Height * scale) / 2 + (y - Bounds.Top) * scale);
+        return Rectangle.FromLTRB(X(frame.Left), Y(frame.Top), X(frame.Right), Y(frame.Bottom));
+    }
+
+    internal static Size PreviewSource(Size canvas) =>
+        MotionLibrary.Best(canvas) is MotionFormat.Compact or MotionFormat.Wide ? new Size(3840, 900) : new Size(1920, 1080);
+}

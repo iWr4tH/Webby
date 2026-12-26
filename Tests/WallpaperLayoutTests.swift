@@ -40,5 +40,26 @@ struct WallpaperLayoutTests {
 			precondition(MotionFormat.best(for: size) == .wide)
 		}
 		print("Automatic display layout and resolution selection passed.")
+
+		let center = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+		let staggered = [MotionDisplay(frame: left), MotionDisplay(frame: center, scale: 2),
+			MotionDisplay(frame: hd.offsetBy(dx: 2560, dy: 0))]
+		let preview = MotionPreviewPlan(staggered, requested: .automatic, aspect: nil, oneDisplay: false)
+		precondition(preview.summary == "Automatic · Spanning 3 displays")
+		precondition(preview.canvases == [CGRect(x: -1920, y: 0, width: 6400, height: 1440)])
+		precondition(preview.local(left, scale: 0.1) == CGRect(x: 0, y: 0, width: 192, height: 108))
+		precondition(preview.local(center, scale: 0.1) == CGRect(x: 192, y: 0, width: 256, height: 144))
+		precondition(preview.local(staggered[2].frame, scale: 0.1) == CGRect(x: 448, y: 0, width: 192, height: 108))
+		precondition(staggered[1].resolution == "5120 × 2880")
+		let comparison = MotionPreviewPlan(staggered, requested: .automatic, aspect: nil, oneDisplay: true)
+		precondition(comparison.canvases == [left] && comparison.summary == preview.summary)
+		let gap = MotionPreviewPlan([MotionDisplay(frame: left), MotionDisplay(frame: right)],
+			requested: .automatic, aspect: nil, oneDisplay: false)
+		precondition(gap.canvases == [left, right] && gap.local(right, scale: 1).minX == 3840)
+		let imported = MotionPreviewPlan(staggered, requested: .automatic, aspect: 16.0 / 9, oneDisplay: false)
+		precondition(imported.canvases == staggered.map(\.frame))
+		precondition(MotionPreviewPlan(staggered, requested: .normal, aspect: nil, oneDisplay: false).canvases == [left])
+		precondition(MotionPreviewPlan([], requested: .automatic, aspect: nil, oneDisplay: false).canvases.isEmpty)
+		print("Gallery comparison, gaps, mixed scales and display proportions passed.")
 	}
 }

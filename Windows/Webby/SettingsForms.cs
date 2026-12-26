@@ -18,9 +18,17 @@ sealed class SettingsForm : Form
     private readonly TabPage generalTab = new("General") { Padding = new Padding(8) };
 
     private readonly CheckBox enabled = new() { Text = "Show wallpaper", AutoSize = true };
-    private readonly Button gallery = new() { Text = "Moving Wallpapers…", AutoSize = true };
-    private readonly Button useWebsite = new() { Text = "Use Website", AutoSize = true };
-    private readonly Label movieName = new() { AutoEllipsis = true, Width = 156, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+    private readonly RadioButton website = MotionGallery.Choice("Website");
+    private readonly RadioButton moving = MotionGallery.Choice("Moving Wallpaper");
+    private readonly Button gallery = new() { Text = "Choose…", AutoSize = true, AccessibleName = "Choose moving wallpaper" };
+    private readonly TableLayoutPanel movieRow = MotionGallery.TwoColumns();
+    private readonly Label movieName = new() { AutoEllipsis = true, Dock = DockStyle.Fill, UseMnemonic = false };
+    private readonly Label movieSummary = new() { AutoEllipsis = true, Dock = DockStyle.Fill, ForeColor = SystemColors.GrayText };
+    private readonly PictureBox thumbnail = new() { Size = new Size(94, 56), BackColor = SystemColors.ControlLight };
+    private MotionGallery? openGallery;
+    private WallpaperSettings draft = new("", WallpaperLayout.Normal, [], false);
+    private bool populating;
+    private double? aspect;
     private string? motionId;
     private readonly TextBox address = new() { Dock = DockStyle.Fill, PlaceholderText = "https://example.org" };
     private readonly CheckedListBox displays = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
@@ -82,7 +90,7 @@ sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(500, 560);
-        ClientSize = new Size(500, 560);
+        ClientSize = new Size(528, 606);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
         BuildWallpaperTab();
@@ -106,29 +114,38 @@ sealed class SettingsForm : Form
         for (int index = 0; index < 13; index++)
             rows.RowStyles.Add(index == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
 
+        var source = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, AccessibleName = "Source" };
+        source.Controls.AddRange([website, moving]);
         rows.Controls.Add(enabled, 0, 0);
-        var source = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-        source.Controls.AddRange([gallery, movieName, useWebsite]);
         rows.Controls.Add(source, 0, 1);
-        gallery.Click += (_, _) =>
+        var info = MotionGallery.TwoColumns();
+        info.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
+        info.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
+        info.Controls.Add(thumbnail, 0, 0);
+        info.SetRowSpan(thumbnail, 2);
+        movieName.Font = new Font(Font, FontStyle.Bold);
+        movieName.TextAlign = ContentAlignment.BottomLeft;
+        movieName.MinimumSize = movieSummary.MinimumSize = new Size(0, Font.Height + 4);
+        info.Controls.Add(movieName, 1, 0);
+        info.Controls.Add(movieSummary, 1, 1);
+        gallery.Anchor = AnchorStyles.Right;
+        movieRow.Controls.Add(info, 0, 0);
+        movieRow.Controls.Add(gallery, 1, 0);
+        var detail = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 1 };
+        detail.Controls.Add(address, 0, 0);
+        detail.Controls.Add(movieRow, 0, 1);
+        rows.Controls.Add(detail, 0, 2);
+        moving.Click += (_, _) => { if (motionId == null) ChooseMovie(); };
+        gallery.Click += (_, _) => ChooseMovie();
+        website.Click += (_, _) =>
         {
-            using var dialog = new MotionGallery(stored.MotionId);
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            bool enteringMotion = motionId == null;
-            SwitchSource(dialog.Selection.Id, enteringMotion ? stored.MotionLayout :
-                (layout.SelectedItem as LayoutChoice)?.Value ?? stored.MotionLayout);
-            if (enteringMotion) PopulateDisplays(connected, stored.MotionDisplays ?? AllIds(connected));
-            enabled.Checked = true;
-            ApplyWallpaper();
-        };
-        useWebsite.Click += (_, _) =>
-        {
-            SwitchSource(null, stored.Layout);
-            PopulateDisplays(connected, stored.Displays);
+            if (motionId == null) return;
+            RememberLayout();
+            SwitchSource(null);
             SetStatus("Choose a website and click Apply.");
             address.Focus();
         };
-        rows.Controls.Add(address, 0, 2);
+        displays.MinimumSize = new Size(0, 64);
         rows.Controls.Add(count, 0, 3);
         rows.Controls.Add(displays, 0, 4);
         var displayActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
@@ -166,6 +183,7 @@ sealed class SettingsForm : Form
         {
             int change = (args.NewValue == CheckState.Checked ? 1 : 0) - (args.CurrentValue == CheckState.Checked ? 1 : 0);
             UpdateCount(displays.CheckedItems.Count + change);
+            if (!populating && IsHandleCreated) BeginInvoke(UpdateSummary);
         };
         apply.Click += (_, _) => ApplyWallpaper();
         address.KeyDown += (_, args) =>
@@ -274,13 +292,68 @@ sealed class SettingsForm : Form
         if (tab == SettingsTab.ScreenSaver) saver.Reload();
     }
 
-    private void SwitchSource(string? id, WallpaperLayout previous)
+    private void RememberLayout()
     {
+        if (populating || layout.SelectedItem is not LayoutChoice choice) return;
+        string[] ids = displays.CheckedIndices.Cast<int>().Select(i => connected[i].Id).ToArray();
+        draft = draft.RememberLayout(motionId != null, choice.Value, connected, ids);
+    }
+
+    private Display[] MotionScreens() => draft.MotionDisplays == null ? connected : WallpaperPlan.Select(connected, draft.MotionDisplays);
+
+    private void ChooseMovie()
+    {
+        RememberLayout();
+        if (draft.MotionDisplays is { Length: 0 })
+        {
+            if (motionId != null)
+            {
+                SetStatus("Select at least one display for the wallpaper.");
+                displays.Focus();
+                return;
+            }
+            // No motion display can be checked while editing the website.
+            draft = draft with { MotionDisplays = stored.MotionDisplays is { Length: > 0 } ? stored.MotionDisplays : null };
+        }
+        using var dialog = new MotionGallery(stored.MotionId, stored.LastMotionId, MotionScreens(), draft.MotionLayout);
+        openGallery = dialog;
+        var result = dialog.ShowDialog(this);
+        openGallery = null;
+        if (result != DialogResult.OK)
+        {
+            website.Checked = motionId == null;
+            moving.Checked = motionId != null;
+            return;
+        }
+        SwitchSource(dialog.Selection.Id);
+        SetStatus("Moving wallpaper selected.");
+        enabled.Checked = true;
+        ApplyWallpaper();
+    }
+
+    private async void SetThumbnail(MotionClip? clip)
+    {
+        var previous = thumbnail.Image;
+        thumbnail.Image = null;
+        previous?.Dispose();
+        if (clip == null) return;
+        var image = await Task.Run(() => MotionArtwork.LoadAsync(clip));
+        if (IsDisposed || motionId != clip.Id || thumbnail.Image != null) { image?.Dispose(); return; }
+        thumbnail.SizeMode = PictureBoxSizeMode.Zoom;
+        thumbnail.Image = image;
+    }
+
+    private void SwitchSource(string? id)
+    {
+        populating = true;
         motionId = id;
-        address.Visible = id == null;
-        useWebsite.Visible = id != null;
-        movieName.Text = id == null ? "Website" : Preferences.Movies.Find(id)?.Title ?? "Video unavailable";
-        var selected = MotionLibrary.Effective(previous, id);
+        website.Checked = address.Visible = displayWebsites.Visible = id == null;
+        moving.Checked = movieRow.Visible = id != null;
+        var clip = Preferences.Movies.Find(id);
+        movieName.Text = clip?.Title ?? "Video unavailable";
+        aspect = Preferences.Movies.ImportedAspect(id);
+        SetThumbnail(clip);
+        var selected = MotionLibrary.Effective(id == null ? draft.Layout : draft.MotionLayout, id);
         layout.Items.Clear();
         if (id != null) layout.Items.Add(new LayoutChoice(WallpaperLayout.Automatic, true));
         foreach (var value in Enum.GetValues<WallpaperLayout>())
@@ -288,6 +361,8 @@ sealed class SettingsForm : Form
                 layout.Items.Add(new LayoutChoice(value, id != null));
         layout.SelectedItem = new LayoutChoice(selected, id != null);
         if (layout.SelectedIndex < 0) layout.SelectedIndex = 0;
+        PopulateDisplays(connected, id == null ? draft.Displays : draft.MotionDisplays ?? AllIds(connected));
+        populating = false;
         UpdateEnabledControls();
     }
 
@@ -301,12 +376,8 @@ sealed class SettingsForm : Form
             address.Focus();
             return;
         }
-        var checkedIds = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var available = connected.Select(display => display.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var previousIds = motionId == null ? stored.Displays : stored.MotionDisplays ?? [];
-        var ids = previousIds.Where(id => !available.Contains(id) || checkedIds.Contains(id))
-            .Concat(connected.Where(display => checkedIds.Contains(display.Id)).Select(display => display.Id))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        RememberLayout();
+        var ids = motionId == null ? draft.Displays : draft.MotionDisplays ?? AllIds(connected);
         if (enabled.Checked && !WallpaperPlan.HasDisplaySelection(ids))
         {
             SetStatus("Select at least one display for the wallpaper.");
@@ -321,16 +392,10 @@ sealed class SettingsForm : Form
             address.Focus();
             return;
         }
-        SaveWallpaper(stored with
+        draft = draft with { Address = value, DisplayWebsites = pendingDisplayWebsites };
+        SaveWallpaper(stored.ApplySource(draft, motionId) with
         {
-            Address = value,
-            MotionId = motionId,
-            MotionLayout = motionId == null ? stored.MotionLayout : selectedLayout,
-            MotionDisplays = motionId == null ? stored.MotionDisplays : checkedIds.SetEquals(available) ? null : ids,
-            Layout = motionId == null ? selectedLayout : stored.Layout,
-            Displays = motionId == null ? ids : stored.Displays,
             Enabled = enabled.Checked,
-            DisplayWebsites = pendingDisplayWebsites,
             PauseOnBattery = pauseOnBattery.Checked
         });
     }
@@ -354,11 +419,12 @@ sealed class SettingsForm : Form
         stored = current;
         pendingDisplayWebsites = current.DisplayWebsites;
         address.Text = current.Address;
-        SwitchSource(current.MotionId, current.MotionId == null ? current.Layout : current.MotionLayout);
+        connected = screens;
+        draft = current.Displays.Length == 0 ? current with { Displays = AllIds(screens).Take(1).ToArray() } : current;
+        SwitchSource(current.MotionId);
         enabled.Checked = current.Enabled;
         pauseOnBattery.Checked = current.PauseOnBattery;
         keepAwake.SelectedIndex = Math.Max(0, Array.IndexOf(Enum.GetValues<KeepAwake>(), current.KeepAwake));
-        PopulateDisplays(screens, current.MotionId == null ? current.Displays : current.MotionDisplays ?? AllIds(screens));
         UpdateEnabledControls();
     }
 
@@ -426,11 +492,12 @@ sealed class SettingsForm : Form
 
     internal void UpdateDisplays(Display[] screens)
     {
-        var saved = motionId == null ? stored.Displays : stored.MotionDisplays;
-        bool followAll = saved == null && displays.CheckedItems.Count == connected.Length;
-        var selected = displays.CheckedIndices.Cast<int>().Select(index => connected[index].Id)
-            .Concat((saved ?? []).Where(id => !connected.Any(display => display.Id == id))).ToArray();
-        PopulateDisplays(screens, followAll ? AllIds(screens) : selected);
+        RememberLayout();
+        populating = true;
+        PopulateDisplays(screens, motionId == null ? draft.Displays : draft.MotionDisplays ?? AllIds(screens));
+        populating = false;
+        UpdateSummary();
+        openGallery?.UpdateScreens(MotionScreens());
         saver.UpdateDisplays(screens);
     }
 
@@ -441,7 +508,7 @@ sealed class SettingsForm : Form
         for (int index = 0; index < screens.Length; index++)
         {
             var screen = screens[index];
-            bool isChecked = selected.Length == 0 ? index == 0 : selected.Contains(screen.Id, StringComparer.OrdinalIgnoreCase);
+            bool isChecked = selected.Contains(screen.Id, StringComparer.OrdinalIgnoreCase);
             displays.Items.Add(DisplayButtons.Title(screens, index), isChecked);
         }
         UpdateCount(displays.CheckedItems.Count);
@@ -459,8 +526,24 @@ sealed class SettingsForm : Form
         UpdateLayoutDescription();
     }
 
+    private void UpdateSummary()
+    {
+        if (motionId == null || populating || IsDisposed) return;
+        RememberLayout();
+        var plan = MotionPreviewPlan.Create(MotionScreens(), draft.MotionLayout, aspect, false);
+        movieSummary.Text = plan.Summary + (plan.Canvases.Length == 1
+            ? $" · {plan.Bounds.Width} × {plan.Bounds.Height}" : "");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) thumbnail.Image?.Dispose();
+        base.Dispose(disposing);
+    }
+
     private void UpdateLayoutDescription()
     {
+        UpdateSummary();
         var value = (layout.SelectedItem as LayoutChoice)?.Value ?? WallpaperLayout.Normal;
         if (motionId != null)
         {

@@ -100,3 +100,47 @@ enum MotionFormat: String, CaseIterable {
 		}
 	}
 }
+
+/// Desktop coordinates stay in points, including on mixed-scale desktops.
+struct MotionDisplay: Equatable {
+	let frame: CGRect
+	var scale: CGFloat = 1
+
+	var resolution: String {
+		"\(Int(frame.width * scale)) × \(Int(frame.height * scale))"
+	}
+}
+
+struct MotionPreviewPlan: Equatable {
+	let displays: [MotionDisplay]
+	let layout: WallpaperLayout
+	let bounds: CGRect
+	let summary: String
+
+	init(_ selected: [MotionDisplay], requested: WallpaperLayout, aspect: CGFloat?, oneDisplay: Bool) {
+		let available = selected.filter { !$0.frame.isEmpty }
+		let resolved = requested.resolved(frames: available.map(\.frame), importedAspect: aspect)
+		layout = oneDisplay ? .normal : resolved
+		displays = layout == .normal ? Array(available.prefix(1)) : available
+		bounds = displays.reduce(CGRect.null) { $0.union($1.frame) }
+
+		let prefix = requested == .automatic ? "Automatic · " : ""
+		if available.isEmpty {
+			summary = "Waiting for a display"
+		} else if resolved == .normal || available.count == 1 {
+			summary = prefix + "One display"
+		} else {
+			summary = prefix + (resolved == .span ? "Spanning \(available.count) displays" : "Repeating on \(available.count) displays")
+		}
+	}
+
+	/// A span is one clipped video. Repeat fills each rectangle independently.
+	var canvases: [CGRect] {
+		layout == .span && !displays.isEmpty ? [bounds] : displays.map(\.frame)
+	}
+
+	func local(_ frame: CGRect, scale: CGFloat) -> CGRect {
+		CGRect(x: (frame.minX - bounds.minX) * scale, y: (frame.minY - bounds.minY) * scale,
+			width: frame.width * scale, height: frame.height * scale)
+	}
+}

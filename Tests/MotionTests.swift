@@ -21,7 +21,17 @@ struct MotionTests {
 			fatalError("Accepted a corrupt file")
 		} catch { precondition(library.all.count == 2) }
 		let original = library.bundled[0]
+		let cancelled = Task { try await library.add(original.url) }
+		cancelled.cancel()
+		do {
+			_ = try await cancelled.value
+			fatalError("Import continued after cancellation")
+		} catch is CancellationError {
+			let leftovers = try FileManager.default.contentsOfDirectory(atPath: library.imports.path)
+			precondition(leftovers.isEmpty)
+		}
 		let copy = try await library.add(original.url)
+		precondition(copy.poster.flatMap { NSImage(contentsOf: $0) } != nil)
 		precondition(copy.imported && copy.url != original.url)
 		precondition(abs(copy.importedAspect! - 16.0 / 9) < 0.01)
 		precondition(copy.sources(for: .wide) == [copy.url])
@@ -55,7 +65,7 @@ struct MotionTests {
 			}
 			guard let first = player.currentItem, player.currentTime().seconds > 0.2 else { fatalError("No playback") }
 			view.play(clip.url)
-			precondition(layer.player === player)
+			precondition(view.layer === layer && layer.player === player)
 			await player.seek(to: CMTime(seconds: duration - 0.5, preferredTimescale: 600),
 				toleranceBefore: .zero, toleranceAfter: .zero)
 			for _ in 0..<100 {
@@ -66,6 +76,10 @@ struct MotionTests {
 			print("\(clip.title) advanced through a loop. Layer ready: \(layer.isReadyForDisplay)")
 			view.stop()
 			precondition(player.items().isEmpty && player.rate == 0 && layer.player == nil)
+			let replacement = view.layer as! AVPlayerLayer
+			precondition(replacement !== layer && replacement.player == nil && replacement.videoGravity == .resizeAspectFill)
+			view.stop()
+			precondition(view.layer === replacement)
 		}
 		// Three simulated displays with one common canvas and one decoder.
 		let panels = (0..<3).map { _ in
@@ -78,7 +92,16 @@ struct MotionTests {
 			panel.contentView!.addSubview(slice)
 			return slice
 		}
-		let layers = slices.map { $0.layer as! AVPlayerLayer }
+		var layers: [AVPlayerLayer] { slices.map { $0.layer as! AVPlayerLayer } }
+		func stopSlices() {
+			let old = layers
+			let frames = old.map(\.frame)
+			for slice in slices { slice.stop() }
+			for (index, layer) in layers.enumerated() {
+				precondition(old[index].player == nil && layer !== old[index] && layer.player == nil)
+				precondition(layer.frame == frames[index] && layer.videoGravity == .resizeAspectFill)
+			}
+		}
 		for clip in library.bundled {
 			for format in MotionFormat.allCases {
 				let sources = clip.sources(for: format)
@@ -103,19 +126,83 @@ struct MotionTests {
 			}
 			print("Three layers ready for \(slices[0].playback!.movie.lastPathComponent), time \(shared.currentTime().seconds)")
 			precondition(shared.currentTime().seconds > 0.25)
+			let detached = layers[1]
 			slices[1].stop()
-			precondition(shared.rate > 0 && layers[1].player == nil)
+			precondition(shared.rate > 0 && detached.player == nil && layers[1] !== detached && layers[1].player == nil)
 			slices[1].play(sources: sources, sharing: slices[0].playback)
 			for _ in 0..<80 {
 				if layers[1].isReadyForDisplay { break }
 				try await Task.sleep(for: .milliseconds(50))
 			}
-			precondition(layers[1].player === shared && layers[1].isReadyForDisplay)
-			for slice in slices { slice.stop() }
+			precondition(detached.player == nil && layers[1].player === shared && layers[1].isReadyForDisplay)
+			stopSlices()
 			precondition(shared.rate == 0)
 		}
 
+		// A running clock alone doesn't prove every slice received a frame.
+		let scenes = library.bundled
+		for index in 0..<12 {
+			let clip = scenes[index % scenes.count]
+			let sources = clip.sources(for: .wide)
+			slices[0].play(sources: sources)
+			for slice in slices.dropFirst() { slice.play(sources: sources, sharing: slices[0].playback) }
+			try await Task.sleep(for: .milliseconds(650))
+			for _ in 0..<40 {
+				if layers.allSatisfy({ $0.isReadyForDisplay }) { break }
+				try await Task.sleep(for: .milliseconds(50))
+			}
+			guard let shared = layers[0].player, shared.currentTime().seconds > 0.25,
+				layers.allSatisfy({ $0.player === shared && $0.isReadyForDisplay }) else {
+				fatalError("Switch \(index + 1), \(clip.title): readiness \(layers.map(\.isReadyForDisplay))")
+			}
+			stopSlices()
+			precondition(shared.rate == 0)
+		}
+		print("All three layers ready through 12 rapid panorama selections.")
+
+		// Repeat groups use the entire ordered source list, including the fallback.
+		let standard = original.sources(for: .hd)
+		let high = original.sources(for: .uhd)
+		var group = MotionPlaybackGroup()
+		for (slice, list) in zip(slices, [standard, high, standard]) {
+			slice.play(sources: list, sharing: group.playback(for: list))
+		}
+		let repeated = layers[0].player!
+		precondition(repeated === layers[2].player && repeated !== layers[1].player)
+		precondition(group.playback(for: [high[0]]) !== slices[1].playback)
+		slices[0].stop()
+		precondition(layers[2].player === repeated)
+		var reconnect = MotionPlaybackGroup()
+		let survivor = reconnect.playback(for: standard, reusing: slices[2].playback)
+		slices[0].play(sources: standard, sharing: reconnect.playback(for: standard))
+		precondition(layers[0].player === repeated)
+		stopSlices()
+		precondition(repeated.rate == 0 && repeated.currentItem == nil)
+		slices[0].play(sources: standard, sharing: survivor)
+		precondition(layers[0].player != nil && layers[0].player !== repeated)
+		slices[0].stop()
+
+		let row = (0..<3).map { MotionDisplay(frame: CGRect(x: 1920 * $0, y: 0, width: 1920, height: 1080)) }
+		let span = MotionPreviewPlan(row, requested: .automatic, aspect: nil, oneDisplay: false)
+		let preview = MotionPreviewRequest(clip: original, plan: span)
+		let choices = try await preview.validatedSources()
 		let fallback = original.sources(for: .compact)[0]
+		precondition(choices.first?.first == fallback)
+		let broken = MotionClip(id: "Broken", title: "Test", url: invalid, poster: nil)
+		try FileManager.default.copyItem(at: invalid, to: root.appendingPathComponent("BrokenCompact.mp4"))
+		try FileManager.default.copyItem(at: fallback, to: root.appendingPathComponent("BrokenWide.mp4"))
+		let recovered = try await MotionPreviewRequest(clip: broken, plan: span).validatedSources()
+		precondition(recovered.first?.first?.lastPathComponent == "BrokenWide.mp4")
+
+		var reported = false
+		view.play(invalid)
+		view.playback?.onFailure = { reported = true }
+		for _ in 0..<120 {
+			if reported { break }
+			try await Task.sleep(for: .milliseconds(50))
+		}
+		precondition(reported && view.playback?.failed == true)
+		view.stop()
 		view.play(sources: [invalid, fallback])
 		for _ in 0..<120 {
 			if view.playback?.movie == fallback && (view.layer as? AVPlayerLayer)?.isReadyForDisplay == true { break }

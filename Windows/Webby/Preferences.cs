@@ -4,8 +4,35 @@ namespace Webby;
 
 record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displays, bool Enabled, Dictionary<string, string>? DisplayWebsites = null,
     bool PauseOnBattery = false, KeepAwake KeepAwake = KeepAwake.Off, string? MotionId = null,
-    WallpaperLayout MotionLayout = WallpaperLayout.Automatic, string[]? MotionDisplays = null)
+    WallpaperLayout MotionLayout = WallpaperLayout.Automatic, string[]? MotionDisplays = null, string? LastMotionId = null)
 {
+    internal WallpaperSettings RememberLayout(bool moving, WallpaperLayout layout, Display[] available, string[] checkedIds)
+    {
+        var ids = checkedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var connected = available.Select(screen => screen.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var previous = moving ? MotionDisplays : Displays;
+        // A layout edit or a disconnect alone must not turn a saved subset into follow-all.
+        if (previous != null && ids.SetEquals(previous.Where(connected.Contains)))
+            return moving ? this with { MotionLayout = layout } : this with { Layout = layout };
+        if (moving && ids.SetEquals(connected))
+            return this with { MotionLayout = layout, MotionDisplays = null };
+        var selected = (previous ?? []).Where(id => !connected.Contains(id) || ids.Contains(id))
+            .Concat(checkedIds).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return moving ? this with { MotionLayout = layout, MotionDisplays = selected }
+            : this with { Layout = layout, Displays = selected };
+    }
+
+    // Committing one source leaves edits to the other in the settings window.
+    internal WallpaperSettings ApplySource(WallpaperSettings draft, string? id) =>
+        id == null ? this with
+        {
+            MotionId = null, LastMotionId = MotionId ?? LastMotionId,
+            Address = draft.Address, DisplayWebsites = draft.DisplayWebsites, Layout = draft.Layout, Displays = draft.Displays
+        } : this with
+        {
+            MotionId = id, LastMotionId = id, MotionLayout = draft.MotionLayout, MotionDisplays = draft.MotionDisplays
+        };
+
     internal Display[] Selected(Display[] available) =>
         MotionId != null && MotionDisplays == null ? available : WallpaperPlan.Select(available,
             MotionId != null ? MotionDisplays! : Displays ?? []);

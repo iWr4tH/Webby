@@ -44,7 +44,8 @@ extension AppState {
 
 		Defaults.publisher(.motionID, options: [])
 			.receive(on: DispatchQueue.main)
-			.sink { [self] _ in
+			.sink { [self] change in
+				Defaults[.lastMotionID] = change.newValue ?? change.oldValue
 				if showingMovie {
 					Defaults[.isBrowsingMode] = false
 					isBrowsingMode = false
