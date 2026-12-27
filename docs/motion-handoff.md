@@ -1,6 +1,6 @@
 # Webby motion preview and deployment handoff
 
-December 26, 2026. The last Mac preview tested in this session was `0b82a2c`. The motion work was local and unmerged. Diagnostics are paused. The continuing Webby session owns the Dock changes and next deployment.
+December 26, 2026. The original diagnostics used `0b82a2c`. The current local preview is `e0f629f`. The motion work was local and unmerged. Diagnostics are paused. The continuing Webby session owns the Dock changes and next deployment.
 
 ## Webby to-do
 
@@ -8,9 +8,16 @@ The continuing Webby session owns verification and the next deployment. The Mac 
 
 ### Before the next deployment
 
-- [ ] Reconcile the latest build with the [icon visibility checks](maintainer-guide.md). Record any missing Mac and Windows results for hiding and restoring the icon, reopening settings, quitting, relaunching and keeping playback uninterrupted.
+- [x] Mac preview `e0f629f` passed the [icon visibility checks](maintainer-guide.md) in both modes, including closing, minimizing, reopening from the menu bar, pausing, resuming and relaunching. The same three wallpaper windows stayed in place. A separate three-layer test confirmed the same player and item advanced across policy changes. Left Orbital Dawn spanning three displays with the Dock hidden. Login settings were unchanged. A system restart was not tested.
+- [ ] **Christian · Test the Windows preview on a PC.** Extract `Webby-Motion-Preview-win-x64-e0f629f.zip` for Intel or AMD, or `Webby-Motion-Preview-win-arm64-e0f629f.zip` for Windows on ARM. Quit other Webby copies and run `Webby.exe`. The unsigned build includes .NET and requires Edge WebView2. Choose Orbital Dawn and Span. In General, toggle **Show in taskbar** both ways. Check immediate visibility, uninterrupted video and usable Settings. Minimize and close Settings separately, then reopen from the tray in each mode. Check that pending edits survive. Quit from the tray, relaunch in both modes and check the saved choice after the next ordinary restart. Leave login and saver settings unchanged. Record the revision, Windows version, architecture, display layout and any failing step in the [results template](compatibility/RESULTS-TEMPLATE.md).
 - [ ] On Windows hardware, run Orbital Dawn across three displays. Check proportions, continuous playback, pause when fully covered, resume on reveal, and recovery after display reconnect. Record the build tested. Keep the separate screen saver check in [issue 15](https://github.com/iWr4tH/Webby/issues/15).
 - [ ] Have the continuing session record the deployment target, approved scope, tested revision and rollback build. Keep public tracking, review and release pending until authorized. Check existing issues again before posting.
+
+### Local Windows packages · e0f629f
+
+Both ZIPs passed integrity and executable byte checks on Mac. Verified the executable architecture, matching embedded WebView2 loader, taskbar setting and all bundled MP4s. The Windows shared tests passed on the isolated preview source. Native PC testing remains open.
+
+To rebuild, export `Windows`, `Motion` and `license` from that revision to a clean staging folder. In that copy only, replace the Webby preference folder, mutex prefix and login entry with `WebbyMotionPreview` in Preferences.cs, Program.cs and LaunchAtLogin.cs. Follow the [Windows build guide](../Windows/README.md#build-and-verify) for both architectures. Include the app, notices and test instructions. Earlier motion previews share this settings folder. Quit the preview from the tray before reopening the previous build.
 
 ### Diagnostics paused until requested
 
