@@ -2,6 +2,8 @@
 
 Webby for Windows is a portable app for Windows 10 (version 1809 or later) and Windows 11. Choose the download for your PC’s processor (x64 or ARM64). Windows needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) to display websites. It is included with current Windows 11 and most updated Windows 10 PCs; if it is missing, Webby offers the download when it opens.
 
+Extract the entire ZIP, including the license and notice files, to a folder you can write to. Open **Webby.exe** from that folder. If you only use Webby for wallpaper, you can skip screen saver setup and leave your settings unchanged.
+
 Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tray icon’s menu opens **Wallpaper Settings…** or **Screen Saver Settings…** directly. The wallpaper and the screen saver keep separate websites and display choices.
 
 ## Wallpaper
@@ -58,7 +60,7 @@ If the connection drops or the server returns a temporary gateway or availabilit
 
 1. On the **Screen Saver** tab, enter the screen saver’s website. Check **Span one website across all displays**, or leave it off and use **Websites by display…** for different sites. Click **Save**.
 2. Click **Preview** to try it full screen. Move the mouse or press a key to dismiss it.
-3. Click **Use as Windows screen saver…**. Webby creates **Webby.scr** beside Webby.exe if needed and opens Windows Screen Saver Settings with Webby selected. Choose the wait time there. You can also right-click **Webby.scr** and choose **Install**.
+3. Click **Use as Windows screen saver…** on first use and again after each Webby update. Webby copies **Webby.exe** to **Webby.scr** in the same folder if the saver is missing, older or a different size. It opens Windows Screen Saver Settings with Webby selected. Choose the wait time there. You can also right-click the generated **Webby.scr** and choose **Install**.
 
 The screen saver starts with a fresh, muted browser session and hides the pointer. Choose sites that open without signing in. Windows controls the idle timer and the sign-in screen when you resume. **Settings** in Windows Screen Saver Settings opens the same options.
 
@@ -67,7 +69,7 @@ The screen saver starts with a fresh, muted browser session and hides the pointe
 - **Show in taskbar** is on by default. Turn it off to hide the Settings button immediately. Closing or minimizing Settings then sends it to the tray. Double-click the tray icon to reopen Settings. Webby remembers this choice across launches.
 - **Launch at login** registers the current location of Webby for your Windows account. Webby starts in the system tray and restores the saved wallpaper. If you move the executable, turn the option off and back on from the new folder.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off; **Keep the computer and display awake** keeps it on. Windows can still start the screen saver in both cases.
-- **Check for Updates** in the **General** tab looks for a newer ZIP on GitHub. If one is available, choose **Open Download**, then quit Webby and replace the app and screen saver files.
+- **Check for Updates** in the **General** tab looks for a newer ZIP on GitHub. If one is available, choose **Open Download**, quit Webby and extract the ZIP into your writable Webby folder, replacing **Webby.exe** and the notices. If you use the saver, open the updated **Webby.exe** and choose **Screen Saver → Use as Windows screen saver…** to refresh the local copy.
 - **Report a Problem…** in the **General** tab or the tray menu opens a new GitHub issue in your browser with the Webby and Windows versions filled in. Describe the problem, remove any private details, and submit it yourself. Webby sends nothing on its own.
 - **Browser** shows the installed WebView2 version, or a button to get it.
 
@@ -82,7 +84,13 @@ dotnet publish Windows/Webby -c Release -r win-x64 --self-contained true \
   -p:EnableCompressionInSingleFile=true
 ```
 
-Use `win-arm64` for ARM64. To ship the native screen saver, duplicate the published `Webby.exe` and name the copy `Webby.scr`; the app can also create that copy itself. The saver handles Windows’ full-screen, configuration, and embedded preview commands.
+Use `win-arm64` for ARM64. Each architecture’s ZIP should contain one published `Webby.exe`, Webby’s MIT notice and the license and notice files for redistributed dependencies. Leave `Webby.scr` out of the ZIP. The saver handles Windows’ full-screen, configuration, and embedded preview commands.
+
+On Windows, test **Use as Windows screen saver…** after a fresh extraction and again after updating an existing installation. After each test, run this SHA-256 comparison in **Windows PowerShell from the extracted folder**. It should return `True`.
+
+```powershell
+(Get-FileHash -LiteralPath .\Webby.exe -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath .\Webby.scr -Algorithm SHA256).Hash
+```
 
 The Mac build checks geometry, URL substitution, and launch arguments. Before releasing on Windows, verify that desktop icons and the taskbar remain usable, the span crosses monitor seams at mixed DPI, Explorer restarts recover cleanly, and Screen Saver Settings can preview, start on idle, and dismiss the saver.
 
