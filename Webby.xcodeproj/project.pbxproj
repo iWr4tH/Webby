@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D01C00000000000000000102 /* MotionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01C00000000000000000002 /* MotionView.swift */; };
+		D01C00000000000000000101 /* MotionLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01C00000000000000000001 /* MotionLibrary.swift */; };
+		D01C00000000000000000100 /* Motion in Resources */ = {isa = PBXBuildFile; fileRef = D01C00000000000000000000 /* Motion */; };
 		4D87EDB8527542C782CBC0C8 /* UpdateCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0C30375984877B717FB01 /* UpdateCheck.swift */; };
 		B7E1A0C0F00D000000000001 /* ProblemReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E1A0C0F00D000000000002 /* ProblemReport.swift */; };
 		A1B2C3D40000000000000170 /* WebbyDisplayIdentifiers.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */; };
@@ -92,6 +95,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D01C00000000000000000002 /* MotionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionView.swift; sourceTree = "<group>"; };
+		D01C00000000000000000001 /* MotionLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLibrary.swift; sourceTree = "<group>"; };
+		D01C00000000000000000000 /* Motion */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Motion; sourceTree = "<group>"; };
 		C1A0C30375984877B717FB01 /* UpdateCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCheck.swift; sourceTree = "<group>"; };
 		B7E1A0C0F00D000000000002 /* ProblemReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProblemReport.swift; sourceTree = "<group>"; };
 		A1B2C3D4000000000000010A /* WebbyDisplayIdentifiers.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WebbyDisplayIdentifiers.m; sourceTree = "<group>"; };
@@ -175,6 +181,7 @@
 			isa = PBXGroup;
 			children = (
 				E32AD6BB26D271C00008D900 /* Config.xcconfig */,
+				D01C00000000000000000000 /* Motion */,
 				E32421322384E9D700D28A91 /* Webby */,
 				E32AD6AA26D2718B0008D900 /* ShareExtension */,
 				A1B2C3D40000000000000120 /* ScreenSaver */,
@@ -207,6 +214,8 @@
 				E3FAF814264333D300CF7963 /* Website.swift */,
 				A1B2C3D40000000000000001 /* WallpaperGeometry.swift */,
 				A1B2C3D40000000000000002 /* WallpaperLayout.swift */,
+				D01C00000000000000000002 /* MotionView.swift */,
+				D01C00000000000000000001 /* MotionLibrary.swift */,
 				EE712C540000000000000002 /* WallpaperScreens.swift */,
 				A1B2C3D40000000000000180 /* ScreenSaverSync.swift */,
 				E32421462384EB4E00D28A91 /* DesktopWindow.swift */,
@@ -393,6 +402,7 @@
 			files = (
 				E324213B2384E9D900D28A91 /* Preview Assets.xcassets in Resources */,
 				E32421382384E9D900D28A91 /* Assets.xcassets in Resources */,
+				D01C00000000000000000100 /* Motion in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -419,6 +429,8 @@
 				E32421342384E9D700D28A91 /* AppState.swift in Sources */,
 				A1B2C3D40000000000000011 /* WallpaperGeometry.swift in Sources */,
 				A1B2C3D40000000000000012 /* WallpaperLayout.swift in Sources */,
+				D01C00000000000000000102 /* MotionView.swift in Sources */,
+				D01C00000000000000000101 /* MotionLibrary.swift in Sources */,
 				EE712C540000000000000012 /* WallpaperScreens.swift in Sources */,
 				A1B2C3D40000000000000181 /* ScreenSaverSync.swift in Sources */,
 				A1B2C3D40000000000000170 /* WebbyDisplayIdentifiers.m in Sources */,
@@ -617,7 +629,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Webby/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "MIT License © Sindre Sorhus";
 				INFOPLIST_KEY_NSLocationUsageDescription = dfsdfsdf;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = sdf;
@@ -649,7 +661,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Webby/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "MIT License © Sindre Sorhus";
 				INFOPLIST_KEY_NSLocationUsageDescription = dfsdfsdf;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = sdf;

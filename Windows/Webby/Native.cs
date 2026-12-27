@@ -50,7 +50,20 @@ static class Native
     [DllImport("user32.dll")] internal static extern bool IsWindow(nint window);
     [DllImport("user32.dll")] internal static extern bool EnumWindows(WindowCallback callback, nint parameter);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint window, out uint process);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowStyle(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] internal static extern nint GetWindowStyle(nint window, int index);
+    [DllImport("user32.dll", SetLastError = true)] internal static extern nint GetWindow(nint window, uint command);
+    [DllImport("user32.dll")] internal static extern nint GetAncestor(nint window, uint flags);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] internal static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] internal static extern bool IsZoomed(nint window);
+    [DllImport("user32.dll", SetLastError = true)] internal static extern int GetWindowRgnBox(nint window, out Rect bounds);
+    [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, uint attribute, out int value, uint size);
+    [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, uint attribute, out Rect value, uint size);
+
+    internal delegate void WinEventCallback(nint hook, uint kind, nint window, int objectId, int childId, uint thread, uint time);
+    [DllImport("user32.dll")] internal static extern nint SetWinEventHook(uint first, uint last, nint module,
+        WinEventCallback callback, uint process, uint thread, uint flags);
+    [DllImport("user32.dll")] internal static extern bool UnhookWinEvent(nint hook);
     [DllImport("user32.dll")] internal static extern bool GetClientRect(nint window, out Rect rect);
     [DllImport("user32.dll")] internal static extern int MapWindowPoints(nint from, nint to, ref Point points, uint count);
     [DllImport("user32.dll", SetLastError = true)] internal static extern bool SetLayeredWindowAttributes(nint window, uint key, byte alpha, uint flags);

@@ -2,6 +2,8 @@
 
 [Agent and contributor instructions](../AGENTS.md) · [Mac user guide](../readme.md) · [Windows user and build guide](../Windows/README.md)
 
+[Webby to-do](motion-handoff.md#webby-to-do) · [Motion preview and deployment handoff](motion-handoff.md)
+
 ## Changes on both platforms
 
 Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings names and user-facing behavior aligned in one pull request. The Mac and Windows hosts have different entry points, so prove the result in each one rather than assuming a passing layout test proves a live host. Windows can put a single browser across the display area in its full-screen saver; macOS gives each monitor its own browser view and crop.
@@ -18,11 +20,51 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 | Cross-platform Windows logic and tests | `Windows/Shared/`, `Windows/Tests/` |
 | Native Windows wallpaper, settings, and screen saver | `Windows/Webby/` |
 
+## Moving wallpapers
+
+Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video has independent layout and display selections. An absent video display list follows all connected screens. Screen savers remain website-only.
+
+Automatic mode sorts frames by horizontal position. Adjacent landscape screens must meet within two desktop units and share at least 55% of the bounding height. Built-ins span ratios from 2.2 through 6.25. For imports, compare the video aspect to the span and require a visible fraction of at least 75%. Imports without dimensions use a 16∶9 estimate until reimported. This decision happens after display selection and runs again on topology changes.
+
+Choose framing from the target canvas ratio. Treat 2.2 and above as panoramic. Choose the smallest source in that family that covers both pixel dimensions, or the largest available size when none fits. Test 2560 × 1440 for QHD and 6400 × 1440 for Panorama. Increasing either dimension past 2560 × 1440 or 6400 × 1500 must select UHD or Wide respectively. The smaller gallery and decoder fallback formats stay HD and Compact. macOS uses the highest backing scale for the common canvas while preserving the arrangement in points. Windows uses the combined desktop pixel rectangle. Test one HD, one 4K, two HD, three HD, three QHD, a 6000 × 1800 canvas and a disconnected middle display.
+
+The gallery resolves the moving wallpaper selection even when a website is active. On Mac use the desktop’s points and each screen’s backing scale for its resolution label. Windows uses desktop pixels. Fit the entire bounding rectangle once, preserving offsets and holes. Span clips one canvas to the screens. Repeat fills each screen independently. **One display** changes only the preview. The footer still describes **My displays**. Preview the smaller source in the matching family and fall back within that family.
+
+Visibility belongs to each playing video. A single visible display keeps a shared span running. On Mac, use AppKit window occlusion and screen sleep notifications. Release the last layer when the wallpaper stops, but retain the queue at the same position while covered. Cover the gallery separately to check that its preview follows its own window. On Windows, test full coverage across the selected display rectangles, including negative origins, gaps and multiple overlapping windows. Keep the video playing if coverage cannot be established.
+
+On Mac, cover one display of a shared Span or Repeat group for more than two seconds. Check that the covered layer disconnects while the visible layers keep the same player and advance through the loop. Uncover it and check that it rejoins at the current position. A brief cover should leave it connected. Covering the last display should pause immediately and leave disconnected layers alone. Reveal a different display first and check that its layer is ready and playback resumes on the same queue. Windows Span uses one video element across the desktop, so there are no separate player layers to disconnect.
+
+For an energy comparison, use the same media, selected displays and other apps. Measure at least one full loop with the gallery closed, first uncovered, then with opaque windows covering every selected desktop, then with one screen partly exposed. Check that the movie resumes without a seek or a fresh decoder. Recheck after a lock, wake, Space or virtual desktop switch, display reconnect and a decoder fallback. Track the app and decoder separately. Record background GPU load and repeat in reverse order before drawing conclusions from small differences.
+
+On Mac, a fresh video-only launch should open no WebKit pages. Switch from a harmless local website to motion, check that page retries stop and the views are released, then switch back and verify that the pages reload. Check a locked or disabled session too. On Windows confirm that topology changes and Explorer replacement trigger recovery without waiting for a routine health check.
+
+On Mac, each desktop layout pass groups windows by ordered source URLs, including the fallback. Split Span and matching Repeat windows share an AVQueuePlayer and AVPlayerLooper. Detaching the last layer stops playback. The gallery has its own group. Imported thumbnails come from a decoded frame and a bounded cache holds resized posters.
+
+Windows uses a separate WebView2 profile. Each player maps one app-owned folder to a reserved host with cross-origin access denied and accepts only its own player page. Imports have generated IDs and fixed movie filenames. Native controls display their titles. Keep filenames out of HTML and retain HTTP-only website validation. The gallery reuses a controller per visible canvas, clears the previous folder mapping on a host change and matches both the page URL and request suffix on playback events. Large copies and variant extraction run off the UI thread. A Windows import keeps a pending title until the local player reports valid dimensions. Canceled and failed copies are discarded. Reopening the gallery cleans up pending copies older than a day after an interrupted shutdown.
+
+### Gallery acceptance checks
+
+- Start with a fictional website. On a bottom-aligned 1920 × 1080, 2560 × 1440, 1920 × 1080 row, verify 30%, 40%, 30% widths and a higher middle screen at equal scale. Uncheck the middle screen and verify the gap in Repeat and manual Span. Check a portrait screen, a single screen, a high display scale and reconnect while the gallery is open.
+- Select another card by keyboard. Verify **Current** stays put, focus is visible, and **One display** leaves the footer unchanged. Cancel, reopen and use **Set Wallpaper**. Verify the title, thumbnail, and layout in Settings. On Windows edit the website address and display choices, open and cancel the gallery, then set a scene. Return to Website before clicking Apply. Verify the draft, the current badge when reopening the gallery, and the separately remembered motion settings.
+- Cancel a large import, close during validation, retry a damaged MP4 and check the library after reopening. Verify a successful import gets a thumbnail, survives Cancel and cannot be removed while current. Switch rapidly between scenes and close the gallery. On Windows verify only the latest preview can enable Set and controller counts return to baseline.
+- Compare visible playback on hardware through a loop, lock, battery pause, wake and reconnect. On Mac check one shared queue for three identical Repeat sources, two for mixed HD and UHD variants, and no extra preview queue after dismissal. Record frame timing, processor and GPU measurements separately from offscreen tests.
+
+**Mac, zsh, from the repository root** — run offscreen player tests in a logged-in session.
+
+~~~sh
+swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
+/tmp/webby-motion-tests
+~~~
+
+Windows shared tests cover resource extraction, import, removal and preference migration. For live checks on each OS, start with a fictional website. Cancel a preview and confirm the wallpaper stays put. Set each scene, wait through a loop and check desktop icon clicks. Import a video with audio, relaunch and verify silent playback. Check reconnect, sleep, lock, battery pause and resume. Restore website mode, confirm assignments, then remove only the test copy. Try a damaged MP4 and verify that the screen saver stays independent.
+
 ## Website assignments and icons
 
 Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. One display and Span always use the main website and preserve assignments for later. In Repeat, each selected display uses its assigned site or the default. A missing assignment or removed saved website falls back to the default.
 
-The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
+In General, toggle **Show in Dock** on macOS or **Show in taskbar** on Windows while Orbital Dawn spans three displays. Check that Settings stays usable and the video continues without a restart. Close Settings, reopen from the menu bar or tray, and repeat after minimizing. Test both values across quit and relaunch. Check that launch at login stays unchanged and the menu bar or tray still offers Quit. On Mac, check that the Dock icon reopens Settings when enabled and that the menu bar can pause, select a scene and resume when hidden. On Windows, also test a tray-only login and check that toggling the taskbar button preserves unsaved edits and leaves the wallpaper surfaces intact.
+
+Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
 
 ## Settings layout
 

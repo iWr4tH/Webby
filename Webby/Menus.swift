@@ -71,7 +71,7 @@ extension AppState {
 			// TODO: DRY this up with the one in SSWebView when everything is in SwiftUI.
 			if
 				let website = webViewController.website,
-				let url = webViewController.webView.url?.normalized(),
+				let url = webViewController.loadedWebView?.url?.normalized(),
 				website.url.normalized() != url
 			{
 				let menuItem = menu.addCallbackItem("Update Website to Current") {
@@ -153,7 +153,7 @@ extension AppState {
 
 		if (isEnabled || isManuallyDisabled) || (!Defaults[.deactivateOnBattery] && powerSourceWatcher?.powerSource.isUsingBattery == false) {
 			menu.addCallbackItem(
-				isManuallyDisabled ? "Enable" : "Disable"
+				isManuallyDisabled ? "Resume Wallpaper" : "Pause Wallpaper"
 			) { [self] in
 				isManuallyDisabled.toggle()
 			}
@@ -161,10 +161,18 @@ extension AppState {
 
 		menu.addSeparator()
 
-		if isEnabled {
-			addWebsiteItems()
-		} else if !isManuallyDisabled {
+		if !isEnabled && !isManuallyDisabled {
 			menu.addDisabled("Deactivated While on Battery")
+		}
+
+		if let id = Defaults[.motionID] {
+			menu.addDisabled(MotionLibrary.current.clip(id: id)?.title ?? "Video unavailable")
+			for clip in MotionLibrary.current.bundled {
+				menu.addCallbackItem(clip.title, isChecked: id == clip.id) { Defaults[.motionID] = clip.id }
+			}
+			menu.addCallbackItem("Use Website") { Defaults[.motionID] = nil }
+		} else if isEnabled {
+			addWebsiteItems()
 		}
 
 		menu.addSeparator()

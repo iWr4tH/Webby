@@ -10,12 +10,38 @@ sealed class BrowserSurface : Form
     private readonly bool saver;
     private CoreWebView2Controller? controller;
     private Action? updateAddress;
+    private Action<MoviePage>? changePreview;
+    private Action<Size>? previewReady;
+    private Action<string, bool>? previewError;
+    private MovieVisibility? movieVisibility;
     private readonly PageRecovery recovery = new();
     private readonly System.Windows.Forms.Timer retry = new();
     private Uri? requestedAddress;
     private ulong navigation;
     internal string Health { get; private set; } = "Loading…";
     internal bool CanReload => requestedAddress is not null && !IsDisposed;
+
+    internal void SetMovieCovered(bool covered)
+    {
+        if (movieVisibility != null) _ = movieVisibility.SetCovered(covered);
+    }
+
+    private async Task<bool> SetVideoPausedAsync(string address, bool pause)
+    {
+        if (IsDisposed || Disposing || controller == null || desktop == null || saver) return false;
+        try
+        {
+            var view = controller.CoreWebView2;
+            if (view.Source != address) return false;
+            string script = pause ? "window.webbySetCovered(true)" : "window.webbySetCovered(false)";
+            return await view.ExecuteScriptAsync(script) == "true";
+        }
+        catch (Exception error) when (error is InvalidOperationException or OperationCanceledException
+            or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
 
     internal void ReloadPage()
     {
@@ -26,15 +52,18 @@ sealed class BrowserSurface : Form
     private void Navigate()
     {
         if (IsDisposed || controller is null || requestedAddress is null) return;
+        movieVisibility?.Reset();
         retry.Stop();
         try
         {
             Health = "Loading…";
+            controller.IsVisible = true;
             controller.CoreWebView2.Navigate(requestedAddress.AbsoluteUri);
         }
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             Health = "Failed";
+            previewError?.Invoke("Video unavailable. Choose another wallpaper.", false);
         }
     }
 
@@ -115,9 +144,59 @@ sealed class BrowserSurface : Form
     internal static async Task<CoreWebView2Environment> CreateEnvironmentAsync(string profile) =>
         await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
 
-    internal async Task BrowseAsync(Func<Size, Uri?> addressForViewport, WallpaperLayout layout,
-        Task<CoreWebView2Environment>? environment, Action<string>? onStartupFailure = null)
+    // Only gallery surfaces expose this path. A website, saver or desktop
+    // controller never inherits a gallery mapping or a gallery callback.
+    internal void Preview(MoviePage movie, Task<CoreWebView2Environment> environment,
+        Action<Size> ready, Action<string, bool> error)
     {
+        if (desktop != null || saver || parent == 0) throw new InvalidOperationException();
+        previewReady = ready;
+        previewError = error;
+        if (changePreview != null) changePreview(movie);
+        else _ = BrowseAsync(_ => movie.Address, WallpaperLayout.Normal, environment, movie: movie);
+    }
+
+    internal async Task BrowseAsync(Func<Size, Uri?> addressForViewport, WallpaperLayout layout,
+        Task<CoreWebView2Environment>? environment, Action<string>? onStartupFailure = null,
+        MoviePage? movie = null)
+    {
+        void Failure(string status, bool invalidSource = false)
+        {
+            if (IsDisposed) return;
+            ShowStatus(status);
+            previewError?.Invoke(status, invalidSource);
+            onStartupFailure?.Invoke(status);
+        }
+
+        if (previewReady != null && movie != null)
+        {
+            changePreview = next =>
+            {
+                var previous = movie;
+                movie = next;
+                navigation = 0;
+                // If creation is in flight the continuation below maps only the latest request.
+                if (controller == null) return;
+                var view = controller.CoreWebView2;
+                view.Stop();
+                controller.IsVisible = false;
+                if (previous.Address.Host != next.Address.Host)
+                {
+                    view.ClearVirtualHostNameToFolderMapping(previous.Address.Host);
+                    view.SetVirtualHostNameToFolderMapping(next.Address.Host, next.Folder, CoreWebView2HostResourceAccessKind.Deny);
+                }
+                updateAddress?.Invoke();
+            };
+        }
+        if (movie is not null)
+        {
+            message = "Loading video…";
+            if (desktop != null && !saver && movie.Address.Query.Length == 0)
+            {
+                string address = movie.Address.AbsoluteUri;
+                movieVisibility = new MovieVisibility(pause => SetVideoPausedAsync(address, pause));
+            }
+        }
         if (environment is null || addressForViewport(ClientSize) is null)
         {
             ShowStatus(saver ? "Choose a website in Webby’s screen saver settings." : "Choose a website in Webby.");
@@ -146,6 +225,22 @@ sealed class BrowserSurface : Form
 
             var view = controller.CoreWebView2;
             view.IsMuted = true;
+            if (movie is not null)
+            {
+                view.SetVirtualHostNameToFolderMapping(movie.Address.Host, movie.Folder, CoreWebView2HostResourceAccessKind.Deny);
+                view.DocumentTitleChanged += (_, _) =>
+                {
+                    if (IsDisposed || movie.Playback(view.Source, view.DocumentTitle) is not Size size) return;
+                    if (size.IsEmpty)
+                    {
+                        Failure("Can’t play this video. Try an H.264 MP4.", invalidSource: true);
+                        return;
+                    }
+                    Health = $"Playing {size.Width}x{size.Height}";
+                    if (movieVisibility != null) _ = movieVisibility.Playing();
+                    previewReady?.Invoke(size);
+                };
+            }
             view.Settings.AreHostObjectsAllowed = false;
             view.Settings.IsWebMessageEnabled = false;
             view.Settings.IsStatusBarEnabled = false;
@@ -160,20 +255,27 @@ sealed class BrowserSurface : Form
             view.DownloadStarting += (_, args) => { args.Cancel = true; args.Handled = true; };
             view.NavigationStarting += (_, args) =>
             {
-                args.Cancel = Website.TryAddress(args.Uri) is null;
+                args.Cancel = movie is null ? Website.TryAddress(args.Uri) is null
+                    : !string.Equals(args.Uri, movie.Address.AbsoluteUri, StringComparison.Ordinal);
                 if (IsDisposed || args.Cancel) return;
                 navigation = args.NavigationId;
+                movieVisibility?.Reset();
                 retry.Stop();
                 Health = "Loading…";
             };
             view.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
-            view.ProcessFailed += (_, _) => ShowStatus("The browser stopped. Reload Webby to try again.");
+            view.ProcessFailed += (_, _) => Failure("The browser stopped. Reload Webby to try again.");
             view.NavigationCompleted += async (_, args) =>
             {
                 if (IsDisposed || args.NavigationId != navigation ||
                     args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 if (!args.IsSuccess || args.HttpStatusCode >= 400)
                 {
+                    if (movie is not null)
+                    {
+                        Failure("Video unavailable. Choose another wallpaper.", invalidSource: true);
+                        return;
+                    }
                     bool disconnected = args.WebErrorStatus is CoreWebView2WebErrorStatus.ServerUnreachable
                         or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ConnectionAborted
                         or CoreWebView2WebErrorStatus.ConnectionReset or CoreWebView2WebErrorStatus.Disconnected
@@ -189,6 +291,11 @@ sealed class BrowserSurface : Form
                     return;
                 }
 
+                if (movie is not null)
+                {
+                    controller.IsVisible = Health != "Failed";
+                    return;
+                }
                 recovery.Reset();
                 Health = "Loaded";
                 controller.IsVisible = true;
@@ -203,7 +310,7 @@ sealed class BrowserSurface : Form
                 if (IsDisposed) return;
                 Size viewport = BrowserViewport.CssSize(ClientSize, created.RasterizationScale, layout);
                 if (viewport.Width <= 0 || viewport.Height <= 0) return;
-                Uri? address = addressForViewport(viewport);
+                Uri? address = movie?.Address ?? addressForViewport(viewport);
                 if (address is null || string.Equals(address.AbsoluteUri, requestedAddress?.AbsoluteUri,
                     StringComparison.Ordinal)) return;
                 requestedAddress = address;
@@ -216,17 +323,19 @@ sealed class BrowserSurface : Form
             or WebView2RuntimeNotFoundException or IOException or UnauthorizedAccessException)
         {
             if (IsDisposed) return;
+            // A failed startup is no longer an in-flight controller creation.
+            if (controller == null) changePreview = null;
             string status = error is WebView2RuntimeNotFoundException
                 ? "Install the Microsoft Edge WebView2 Runtime from the Webby tray menu to show websites."
                 : "Webby couldn’t start the browser.";
-            ShowStatus(status);
-            onStartupFailure?.Invoke(status);
+            Failure(status);
         }
     }
 
     private void ShowStatus(string status)
     {
         if (IsDisposed) return;
+        movieVisibility?.Reset();
         retry.Stop();
         Health = "Failed";
         message = status;
@@ -258,8 +367,13 @@ sealed class BrowserSurface : Form
     {
         if (disposing)
         {
+            movieVisibility?.Reset();
+            movieVisibility = null;
             retry.Dispose();
             updateAddress = null;
+            changePreview = null;
+            previewReady = null;
+            previewError = null;
             controller?.Close();
             controller = null;
         }

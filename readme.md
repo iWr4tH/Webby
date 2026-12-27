@@ -1,6 +1,6 @@
 # Webby
 
-Show a live website as your wallpaper, your native screen saver, or both.
+Set a moving scene, a local MP4 or a live website as your wallpaper. Show a website as your native screen saver, independently.
 
 **Windows 10 (1809) and Windows 11** · [Setup, builds, and verification](Windows/README.md)
 
@@ -12,7 +12,27 @@ Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by sid
 
 ## Wallpaper
 
-Open **Webby.app**. Its **Horizon** icon stays in the Dock while Webby runs. Click it to reopen settings. Use the matching icon in the menu bar to add websites, switch between saved sites, or open settings. You can minimize Settings or switch to another app to put it in the background. Click Webby in the Dock to bring Settings forward again.
+Open **Webby.app**. Use the menu bar icon to choose a wallpaper, pause or resume it, open Settings, or quit. Closing Settings keeps Webby running. When the Dock icon is visible, click it to reopen Settings.
+
+### Moving wallpapers
+
+In **Settings → Wallpaper**, select **Moving Wallpaper**. Select a thumbnail to preview **Northern Fjord**, **Orbital Dawn** or an imported video. The outline follows your selection. **Current** marks the applied scene. The built-in scenes play offline in silent 20-second loops.
+
+**My displays** shows the selected screens in their desktop positions, including gaps. **One display** compares the first selected screen. This switch affects only the preview. The summary beside **Cancel** describes the layout that **Set Wallpaper** applies immediately. Press Escape to cancel. To change scenes later, use **Choose…** beside the active thumbnail.
+
+**Import MP4…** copies a video into Webby’s local library. Choose H.264 MP4 for both platforms. Webby mutes imported audio. **Cancel Import** stops a copy in progress. Completed imports stay in the library when you cancel the gallery. Select an imported thumbnail and choose **Remove…** to discard the copy. Change wallpapers first if it’s current. Your original stays untouched.
+
+Moving wallpapers pause automatically when all the displays showing the same playback are fully covered. Uncover any part of a spanning wallpaper to resume it from the same point. Transparent windows and gaps can leave the wallpaper visible. Website and screen saver behavior stays separate.
+
+**Automatic** follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture.
+
+Webby picks the smallest built-in movie that covers the selected displays, up to the largest available size. A 2560 × 1440 monitor uses a matching video. A 6400 × 1440 span plays one 6400 × 1500 video and trims 30 pixels above and below.
+
+The player scales uniformly to fill the screen and trims the edges when the proportions differ. For example, three 2560 × 1440 displays show a centered 7680 × 1440 section of the 7680 × 1800 panorama. A 6000 × 1800 desktop keeps the full height. A smaller video with the same proportions is available if the larger version cannot play.
+
+Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. You can also switch scenes from the menu bar. Select **Website** to return to your saved sites. Webby remembers each source’s layout and displays and reopens the gallery on the last scene. Screen saver settings stay separate.
+
+### Website wallpapers
 
 In **Settings → Wallpaper**:
 
@@ -56,6 +76,7 @@ If neither Webby nor Options can save an address, a local build can provide a fa
 
 ## General
 
+- **Show in Dock** is on by default. Turn it off for menu bar only. The change takes effect immediately and Webby remembers it across launches.
 - **Launch at login** starts Webby when you log in.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off and the screen saver start. **Keep the computer and display awake** keeps the display on, which also stops macOS from starting the screen saver.
 

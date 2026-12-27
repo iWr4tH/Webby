@@ -6,8 +6,28 @@ Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tr
 
 ## Wallpaper
 
+### Moving wallpapers
+
+Open **Webby.exe** and select **Wallpaper → Moving Wallpaper**. Select a thumbnail to preview **Northern Fjord**, **Orbital Dawn** or an imported video. The outline follows your selection. **Current** marks the applied scene. The built-in scenes play offline in silent 20-second loops.
+
+**My displays** shows the selected screens in their desktop positions, including gaps. **One display** compares the first selected screen. This switch affects only the preview. The summary beside **Cancel** describes the layout that **Set Wallpaper** applies immediately. Press Escape to cancel. To change scenes later, use **Choose…** beside the active thumbnail.
+
+**Import MP4…** copies a video into Webby’s local library. Choose H.264 MP4 for both platforms. Webby mutes imported audio. **Cancel Import** stops a copy in progress. Completed imports stay in the library when you cancel the gallery. Select an imported thumbnail and choose **Remove…** to discard the copy. Change wallpapers first if it’s current. Your original stays untouched.
+
+Moving wallpapers pause automatically when all the displays showing the same playback are fully covered. Uncover any part of a spanning wallpaper to resume it from the same point. Transparent windows and gaps can leave the wallpaper visible. Website and screen saver behavior stays separate.
+
+**Automatic** follows connected displays and spans a compatible row of landscape screens. On one screen, it chooses the normal or panoramic framing by shape. Stacked or mixed-orientation screens get separate copies. Imported videos repeat if spanning would cut away more than a quarter of the picture.
+
+Webby picks the smallest built-in movie that covers the selected displays, up to the largest available size. A 2560 × 1440 monitor uses a matching video. A 6400 × 1440 span plays one 6400 × 1500 video and trims 30 pixels above and below.
+
+The player scales uniformly to fill the screen and trims the edges when the proportions differ. For example, three 2560 × 1440 displays show a centered 7680 × 1440 section of the 7680 × 1800 panorama. A 6000 × 1800 desktop keeps the full height. A smaller video with the same proportions is available if the larger version cannot play.
+
+Select specific screens to limit the wallpaper, or check all connected screens to follow new ones again. **One display**, **Each display** and **Span across displays** override the automatic choice. Click **Apply** after editing the layout or switching back to **Website**. The gallery’s **Set Wallpaper** enables the wallpaper immediately and uses the moving wallpaper layout. Pending website edits stay in Settings until you apply them in **Website**. Webby remembers each source’s layout and displays and reopens the gallery on the last scene. Screen saver settings stay separate.
+
+### Website wallpapers
+
 1. Extract the download and open **Webby.exe**.
-2. On the **Wallpaper** tab, check **Show a website as the wallpaper** and enter the website.
+2. On the **Wallpaper** tab, check **Show wallpaper**, choose **Website** and enter the website.
 3. Check the displays to use and pick a layout, then click **Apply**.
 
 | Layout | What you see |
@@ -42,6 +62,7 @@ The screen saver starts with a fresh, muted browser session and hides the pointe
 
 ## General
 
+- **Show in taskbar** is on by default. Turn it off to hide the Settings button immediately. Closing or minimizing Settings then sends it to the tray. Double-click the tray icon to reopen Settings. Webby remembers this choice across launches.
 - **Launch at login** registers the current location of Webby for your Windows account. Webby starts in the system tray and restores the saved wallpaper. If you move the executable, turn the option off and back on from the new folder.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off; **Keep the computer and display awake** keeps it on. Windows can still start the screen saver in both cases.
 - **Check for Updates** in the **General** tab looks for a newer ZIP on GitHub. If one is available, choose **Open Download**, then quit Webby and replace the app and screen saver files.

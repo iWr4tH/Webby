@@ -6,6 +6,26 @@ final class DesktopWindow: NSWindow {
 	override var acceptsFirstResponder: Bool { isInteractive }
 
 	private let wallpaperView = NSView()
+	private var motion: MotionView?
+
+	func showMovie(_ sources: [URL], sharing group: inout MotionPlaybackGroup) -> MotionPlayback {
+		let view = motion ?? MotionView(frame: wallpaperView.bounds)
+		if motion == nil {
+			motion = view
+			wallpaperView.subviews = [view]
+			layOutWebView()
+		}
+		let playback = group.playback(for: sources, reusing: view.playback)
+		view.play(sources: sources, sharing: playback)
+		return playback
+	}
+
+	func stopMovie() {
+		motion?.stop()
+		motion?.removeFromSuperview()
+		motion = nil
+	}
+
 	private let displayMask = CAShapeLayer()
 
 	var isInteractive = false {
@@ -61,6 +81,8 @@ final class DesktopWindow: NSWindow {
 	private var canvas: CGRect?
 
 	func setWebView(_ webView: NSView) {
+		stopMovie()
+		if wallpaperView.subviews.first === webView { return }
 		wallpaperView.subviews = [webView]
 		layOutWebView()
 	}

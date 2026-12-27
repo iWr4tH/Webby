@@ -2,12 +2,13 @@ import Cocoa
 @preconcurrency import Combine
 import WebKit
 
-final class WebViewController: NSViewController, ObservableObject {
-	@Published private(set) var health = "Loading…"
+@MainActor
+final class WebViewController: NSObject, ObservableObject {
+	@Published private(set) var health = "No website"
 	private var retry: Task<Void, Never>?
 	private var attempt = 0
 
-	func cancelRetry() {
+	private func cancelRetry() {
 		retry?.cancel()
 		retry = nil
 	}
@@ -28,7 +29,8 @@ final class WebViewController: NSViewController, ObservableObject {
 		health = "Retrying in \(seconds)s"
 		retry = Task { [weak self] in
 			try? await Task.sleep(for: .seconds(seconds))
-			guard !Task.isCancelled, let self else { return }
+			guard !Task.isCancelled, let self, requestedURL == url, loadedWebView != nil,
+				AppState.shared.isEnabled, !AppState.shared.showingMovie else { return }
 			guard !AppState.shared.isBrowsingMode else {
 				health = "Failed"
 				return
@@ -38,6 +40,7 @@ final class WebViewController: NSViewController, ObservableObject {
 	}
 
 	private var popupWindow: NSWindow?
+	private let popupViews = NSHashTable<WKWebView>.weakObjects()
 	private let didLoadSubject = PassthroughSubject<Result<Void, Error>, Never>()
 	private var currentDownloadFile: URL?
 
@@ -121,30 +124,57 @@ final class WebViewController: NSViewController, ObservableObject {
 		return webView
 	}
 
-	func recreateWebView() {
+	// DesktopWindow owns the displayed browser. Reading status or receiving a
+	// late delegate callback must never create one, especially during playback.
+	private(set) weak var loadedWebView: SSWebView?
+
+	var webView: SSWebView {
+		if let loadedWebView { return loadedWebView }
+		let browser = createWebView()
+		loadedWebView = browser
+		return browser
+	}
+
+	func discardWebView() {
+		guard loadedWebView != nil || website != nil || requestedURL != nil else { return }
 		cancelRetry()
-		webView.navigationDelegate = nil
+		let browser = loadedWebView
+		loadedWebView = nil
 		requestedURL = nil
-		webView = createWebView()
-		view = webView
+		response = nil
+		attempt = 0
+		website = nil
+		health = "No website"
+		browser?.navigationDelegate = nil
+		browser?.uiDelegate = nil
+		browser?.stopLoading()
+		browser?.removeFromSuperview()
+		for popup in popupViews.allObjects {
+			popup.navigationDelegate = nil
+			popup.uiDelegate = nil
+			popup.stopLoading()
+			popup.window?.close()
+		}
+		popupViews.removeAllObjects()
+		popupWindow = nil
+	}
+
+	private func owns(_ browser: WKWebView) -> Bool {
+		guard let loadedWebView, AppState.shared.isEnabled, !AppState.shared.showingMovie else { return false }
+		return browser === loadedWebView || popupViews.contains(browser)
 	}
 
 	func reloadCurrentPage() {
-		webView.reload()
+		loadedWebView?.reload()
 	}
 
 	func reloadCurrentPageFromOrigin() {
-		webView.reloadFromOrigin()
-	}
-
-	private(set) lazy var webView = createWebView()
-
-	override func loadView() {
-		view = webView
+		loadedWebView?.reloadFromOrigin()
 	}
 
 	// TODO: When Swift 6 is out, make this async and throw instead of using `onLoaded` handler.
 	func loadURL(_ url: URL, retrying: Bool = false) {
+		guard let webView = loadedWebView, owns(webView) else { return }
 		cancelRetry()
 		if !retrying { attempt = 0 }
 		health = website == nil ? "No website" : "Loading…"
@@ -164,7 +194,7 @@ final class WebViewController: NSViewController, ObservableObject {
 
 	private func internalOnLoaded(_ error: Error?) {
 		// TODO: A minor improvement would be to inject this on `DOMContentLoaded` using `WKScriptMessageHandler`.
-		webView.toggleBrowsingModeClass()
+		loadedWebView?.toggleBrowsingModeClass()
 
 		if let error {
 			guard !WKWebView.canIgnoreError(error) else {
@@ -183,6 +213,7 @@ final class WebViewController: NSViewController, ObservableObject {
 
 extension WebViewController: WKNavigationDelegate {
 	func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+		guard owns(webView) else { return .cancel }
 		if
 			Defaults[.openExternalLinksInBrowser],
 			navigationAction.navigationType == .linkActivated,
@@ -214,7 +245,9 @@ extension WebViewController: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+		guard owns(webView) else { return .cancel }
 		if
+			webView === loadedWebView,
 			navigationResponse.isForMainFrame,
 			let response = navigationResponse.response as? HTTPURLResponse
 		{
@@ -225,14 +258,14 @@ extension WebViewController: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-		guard webView === self.webView else { return }
+		guard webView === loadedWebView, owns(webView) else { return }
 		cancelRetry()
 		response = nil
 		if website != nil { health = "Loading…" }
 	}
 
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-		guard webView === self.webView else { return }
+		guard webView === loadedWebView, owns(webView) else { return }
 		if let status = response?.statusCode, status >= 400 {
 			failed(nil, status: status)
 			return
@@ -242,7 +275,7 @@ extension WebViewController: WKNavigationDelegate {
 		health = website == nil ? "No website" : "Loaded"
 		webView.applyStandaloneImageLayout(wallpaperLayout, mimeType: response?.mimeType)
 
-		if webView === self.webView, let zoom = self.webView.zoomLevelDefaultsValue {
+		if let zoom = loadedWebView?.zoomLevelDefaultsValue {
 			webView.pageZoom = zoom
 		}
 
@@ -250,28 +283,33 @@ extension WebViewController: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-		guard webView === self.webView else { return }
+		guard webView === loadedWebView, owns(webView) else { return }
 		internalOnLoaded(error)
 	}
 
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-		guard webView === self.webView else { return }
+		guard webView === loadedWebView, owns(webView) else { return }
 		internalOnLoaded(error)
 	}
 
 	func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+		guard owns(webView) else { return (.cancelAuthenticationChallenge, nil) }
 		// We're intentionally allowing this in non-browsing mode as loading the URL would fail otherwise.
-		await webView.defaultAuthChallengeHandler(
+		let result = await webView.defaultAuthChallengeHandler(
 			challenge: challenge,
 			allowSelfSignedCertificate: website?.allowSelfSignedCertificate ?? false
 		)
+		guard owns(webView) else { return (.cancelAuthenticationChallenge, nil) }
+		return result
 	}
 
 	func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+		guard owns(webView) else { return }
 		download.delegate = self
 	}
 
 	func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+		guard owns(webView) else { return }
 		download.delegate = self
 	}
 }
@@ -282,10 +320,11 @@ extension WebViewController: WKUIDelegate {
 	*/
 	@objc(_webViewDidRequestPointerLock:completionHandler:)
 	func webViewDidRequestPointerLock(_ webView: WKWebView, completionHandler: @escaping (Bool) -> Void) {
-		completionHandler(AppState.shared.isBrowsingMode && Defaults[.allowPointerLock])
+		completionHandler(owns(webView) && AppState.shared.isBrowsingMode && Defaults[.allowPointerLock])
 	}
 
 	func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+		guard owns(webView) else { return nil }
 		guard
 			AppState.shared.isBrowsingMode,
 			NSEvent.modifiers != .option
@@ -322,7 +361,8 @@ extension WebViewController: WKUIDelegate {
 		)
 		window.isReleasedWhenClosed = false // Since we manually release it.
 		window.contentView = webView
-		view.window?.addChildWindow(window, ordered: .above)
+		popupViews.add(webView)
+		loadedWebView?.window?.addChildWindow(window, ordered: .above)
 		window.center()
 		window.makeKeyAndOrderFront(self)
 		popupWindow = window
@@ -335,7 +375,7 @@ extension WebViewController: WKUIDelegate {
 
 
 	func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
-		guard AppState.shared.isBrowsingMode else {
+		guard owns(webView), AppState.shared.isBrowsingMode else {
 			return false
 		}
 
@@ -343,7 +383,7 @@ extension WebViewController: WKUIDelegate {
 	}
 
 	func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
-		guard AppState.shared.isBrowsingMode else {
+		guard owns(webView), AppState.shared.isBrowsingMode else {
 			return nil
 		}
 
@@ -352,7 +392,7 @@ extension WebViewController: WKUIDelegate {
 
 	// swiftlint:disable:next discouraged_optional_collection
 	func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
-		guard AppState.shared.isBrowsingMode else {
+		guard owns(webView), AppState.shared.isBrowsingMode else {
 			return nil
 		}
 
@@ -360,10 +400,11 @@ extension WebViewController: WKUIDelegate {
 	}
 
 	func webViewDidClose(_ webView: WKWebView) {
-		if webView.window == popupWindow {
-			popupWindow?.close()
-			popupWindow = nil
-		}
+		guard popupViews.contains(webView) else { return }
+		popupViews.remove(webView)
+		let window = webView.window
+		window?.close()
+		if window === popupWindow { popupWindow = nil }
 	}
 }
 

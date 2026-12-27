@@ -46,12 +46,58 @@ extension SSApp {
 }
 
 private struct WallpaperSettings: View {
+	@Default(.motionID) private var motionID
+	@Default(.motionLayout) private var motionLayout
+	@ObservedObject private var app = AppState.shared
+	@State private var gallery = false
+	@State private var active: MotionClip?
+
 	var body: some View {
 		Form {
 			Section {
-				WallpaperWebsiteSetting()
+				Picker("Wallpaper source", selection: Binding(
+					get: { motionID != nil || gallery },
+					set: { moving in
+						if moving { gallery = true } else { motionID = nil }
+					}
+				)) {
+					Text("Website").tag(false)
+					Text("Moving Wallpaper").tag(true)
+				}
+				.labelsHidden().pickerStyle(.segmented)
+				.sheet(isPresented: $gallery) {
+					MotionGallery(activeID: motionID, lastID: Defaults[.lastMotionID], layout: motionLayout, screens: {
+						WallpaperLayout.motionScreens.map {
+							MotionDisplay(frame: WallpaperLayout.frame(for: $0), scale: $0.backingScaleFactor)
+						}
+					}) { motionID = $0 }
+				}
+				.task(id: motionID) {
+					let id = motionID
+					let clip = await Task.detached { id.flatMap { MotionLibrary.current.clip(id: $0) } }.value
+					if !Task.isCancelled { active = clip }
+				}
+				if let motionID {
+					HStack(spacing: 12) {
+						if let active, active.id == motionID {
+							MotionThumbnail(clip: active)
+								.frame(width: 94, height: 56).clipShape(RoundedRectangle(cornerRadius: 7))
+						}
+						VStack(alignment: .leading, spacing: 4) {
+							Text(active?.id == motionID ? active?.title ?? "Unavailable" : "Moving Wallpaper")
+								.font(.headline).lineLimit(1).truncationMode(.middle)
+							Text(app.motionSummary).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+						}
+						Spacer()
+						Button("Choose…") { gallery = true }
+							.accessibilityLabel("Choose moving wallpaper")
+					}
+					if let error = app.motionError { Text(error).foregroundStyle(.red) }
+				} else {
+					WallpaperWebsiteSetting()
+				}
 			} header: {
-				Text("Website")
+				Text("Source")
 			}
 			Section {
 				WallpaperDisplaySettings()
@@ -59,7 +105,7 @@ private struct WallpaperSettings: View {
 				Text("Displays and layout")
 			}
 			Section {
-				ReloadIntervalSetting()
+				if motionID == nil { ReloadIntervalSetting() }
 				OpacitySetting()
 				ShowOnAllSpacesSetting()
 				Defaults.Toggle("Extend behind the menu bar", key: .extendWebbyBelowMenuBar)
@@ -105,6 +151,8 @@ private struct WallpaperWebsiteSetting: View {
 }
 
 private struct GeneralSettings: View {
+	@Default(.showInDock) private var showInDock
+
 	var body: some View {
 		Form {
 			Section {
@@ -112,7 +160,20 @@ private struct GeneralSettings: View {
 				KeepAwakeSetting()
 			}
 			Section {
-				HideMenuBarIconSetting()
+				Toggle("Show in Dock", isOn: Binding(
+					get: { showInDock },
+					set: { visible in
+						let window = NSApp.keyWindow
+						guard SSApp.applyDockVisibility(visible) else { return }
+						showInDock = visible
+						// Changing to accessory can hide the active Settings window.
+						DispatchQueue.main.async {
+							SSApp.forceActivate()
+							window?.makeKeyAndOrderFront(nil)
+						}
+					}
+				))
+				.help("The menu bar icon stays available when you close Settings.")
 				Defaults.Toggle("Mute audio", key: .muteAudio)
 					.help("Mutes sound from wallpaper websites. The screen saver is always muted.")
 			}
@@ -325,21 +386,6 @@ private struct ReloadIntervalSetting: View {
 //	}
 }
 
-private struct HideMenuBarIconSetting: View {
-	@State private var isShowingAlert = false
-
-	var body: some View {
-		Defaults.Toggle("Hide menu bar icon", key: .hideMenuBarIcon)
-			.onChange {
-				isShowingAlert = $0
-			}
-			.alert2(
-				"If you need to access the Webby menu, launch the app again to reveal the menu bar icon for 5 seconds.",
-				isPresented: $isShowingAlert
-			)
-	}
-}
-
 private struct WallpaperHealth: View {
 	@ObservedObject var controller: WebViewController
 	let shared: Bool
@@ -359,20 +405,24 @@ private struct WallpaperDisplaySettings: View {
 	@ObservedObject private var displayWrapper = Display.observable
 	@Default(.wallpaperDisplayIDs) private var savedDisplayIDs
 	@Default(.wallpaperLayout) private var layout
+	@Default(.motionLayout) private var motionLayout
+	@Default(.motionDisplayIDs) private var motionIDs
+	@Default(.motionID) private var motionID
 	@Default(.wallpaperWebsiteIDs) private var assignments
 	@Default(.websites) private var websites
 
 	var body: some View {
 		let displays = displayWrapper.wrappedValue.all
-		let selected = savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs
+		let moving = motionID != nil
+		let selected = moving ? (motionIDs ?? displays.map(\.id)) : (savedDisplayIDs ?? WallpaperLayout.initialDisplayIDs)
 		let selectedCount = displays.filter { selected.contains($0.id) }.count
 
-		Picker("Layout", selection: $layout) {
-			ForEach(WallpaperLayout.allCases) {
+		Picker("Layout", selection: moving ? $motionLayout : $layout) {
+			ForEach(WallpaperLayout.allCases.filter { moving ? $0.effective(moving: true) == $0 : $0 != .automatic }) {
 				Text($0.title).tag($0)
 			}
 		}
-		Text(layout.description)
+		Text(moving ? motionLayout.motionDescription : layout.description)
 			.font(.callout)
 			.foregroundStyle(.secondary)
 
@@ -381,7 +431,7 @@ private struct WallpaperDisplaySettings: View {
 				Toggle(isOn: Binding {
 					selected.contains(display.id)
 				} set: { enabled in
-					var ids = WallpaperLayout.selectedDisplayIDs
+					var ids = selected
 					if enabled {
 						if !ids.contains(display.id) {
 							ids.append(display.id)
@@ -389,13 +439,17 @@ private struct WallpaperDisplaySettings: View {
 					} else {
 						ids.removeAll { $0 == display.id }
 					}
-					savedDisplayIDs = ids
+					if moving {
+						motionIDs = displays.allSatisfy { ids.contains($0.id) } ? nil : ids
+					} else {
+						savedDisplayIDs = ids
+					}
 				}) {
 					Text(displayTitle(display, in: displays))
 				}
 				.toggleStyle(.checkbox)
 				.disabled(selectedCount == 1 && selected.contains(display.id))
-				if layout.allowsWebsitePerDisplay, !websites.isEmpty {
+				if !moving, layout.allowsWebsitePerDisplay, !websites.isEmpty {
 					Spacer()
 					Picker("Website for \(displayTitle(display, in: displays))", selection: Binding {
 						websites.contains { $0.id == assignments[display.id.uuidString] } ? assignments[display.id.uuidString] : nil

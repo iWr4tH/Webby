@@ -12,7 +12,6 @@ final class AppState: ObservableObject {
 
 	private(set) lazy var statusItem = with(NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)) {
 		$0.isVisible = true
-		$0.behavior = [.removalAllowed, .terminationOnRemoval]
 		$0.menu = menu
 		$0.button!.image = NSImage(named: "WebbyStatus")
 		$0.button!.setAccessibilityTitle(SSApp.name)
@@ -22,9 +21,7 @@ final class AppState: ObservableObject {
 
 	private(set) lazy var webViewController = WebViewController()
 
-	private(set) lazy var desktopWindow = with(DesktopWindow()) {
-		$0.setWebView(webViewController.webView)
-	}
+	private(set) lazy var desktopWindow = DesktopWindow()
 
 	@MainActor
 	private struct WallpaperSurface {
@@ -35,14 +32,12 @@ final class AppState: ObservableObject {
 			window = DesktopWindow()
 			controller = WebViewController()
 			controller.isSecondary = true
-			window.setWebView(controller.webView)
 		}
 	}
 
 	@Published private(set) var activePages = [UUID: WebViewController]()
 	private(set) var sharedSpan = false
 	private var primaryDisplayID: UUID?
-	private var recreateOnEnable = false
 	private var secondarySurfaces = [UUID: WallpaperSurface]()
 	/// Span shows each display's slice of one canvas in its own window. See `WallpaperGeometry.spansWithWindowPerDisplay`.
 	private var isSpanSplitAcrossWindows = false
@@ -52,6 +47,12 @@ final class AppState: ObservableObject {
 	private var wallpaperWindows: [DesktopWindow] {
 		[desktopWindow] + secondarySurfaces.values.map(\.window)
 	}
+
+	var showingMovie: Bool { Defaults[.motionID] != nil }
+	@Published private(set) var motionError: String?
+	@Published private(set) var motionSummary = ""
+	private var spanFormat: MotionFormat?
+	private var individualFormats = [UUID: MotionFormat]()
 
 	var isBrowsingMode = false {
 		didSet {
@@ -72,16 +73,20 @@ final class AppState: ObservableObject {
 			if isEnabled {
 				refreshWallpaperLayout()
 			} else {
-				activePages = [:]
-				for window in wallpaperWindows {
-					window.orderOut(self)
-				}
-
-				webViewController.loadURL("about:blank")
-				for surface in secondarySurfaces.values {
-					surface.controller.loadURL("about:blank")
-				}
+				stopWallpaper()
 			}
+		}
+	}
+
+	private func stopWallpaper() {
+		reloadTimer?.invalidate()
+		reloadTimer = nil
+		activePages = [:]
+		webViewController.discardWebView()
+		for surface in secondarySurfaces.values { surface.controller.discardWebView() }
+		for window in wallpaperWindows {
+			window.stopMovie()
+			window.orderOut(self)
 		}
 	}
 
@@ -136,20 +141,7 @@ final class AppState: ObservableObject {
 		#endif
 	}
 
-	func handleMenuBarIcon() {
-		statusItem.isVisible = true
-
-		delay(.seconds(5)) { [self] in
-			guard Defaults[.hideMenuBarIcon] else {
-				return
-			}
-
-			statusItem.isVisible = false
-		}
-	}
-
 	func handleAppReopen() {
-		handleMenuBarIcon()
 		SSApp.showSettingsWindow()
 	}
 
@@ -164,13 +156,17 @@ final class AppState: ObservableObject {
 		guard
 			isEnabled,
 			!isBrowsingMode,
-			let reloadInterval = Defaults[.reloadInterval]
+			!showingMovie,
+			let reloadInterval = Defaults[.reloadInterval],
+			!NSScreen.screens.isEmpty,
+			!Defaults[.websites].isEmpty
 		else {
 			return
 		}
 
 		reloadTimer = Timer.scheduledTimer(withTimeInterval: reloadInterval, repeats: true) { [self] _ in
 			Task { @MainActor in
+				guard reloadTimer != nil, !showingMovie, !isBrowsingMode else { return }
 				reloadWebsite()
 			}
 		}
@@ -179,36 +175,53 @@ final class AppState: ObservableObject {
 	func updateWindowAppearance() {
 		for window in wallpaperWindows {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])
-			window.alphaValue = isBrowsingMode ? 1 : Defaults[.opacity]
+			window.alphaValue = !showingMovie && isBrowsingMode ? 1 : Defaults[.opacity]
 
 			if isEnabled, window.isVisible {
-				window.isInteractive = isBrowsingMode
+				window.isInteractive = !showingMovie && isBrowsingMode
 			}
 		}
 
-		if isEnabled, isBrowsingMode, !wallpaperWindows.contains(where: \.isKeyWindow) {
+		if isEnabled, !showingMovie, isBrowsingMode, !wallpaperWindows.contains(where: \.isKeyWindow) {
 			desktopWindow.makeKey()
 		}
 	}
 
 	func refreshWallpaperLayout() {
-		let layout = Defaults[.wallpaperLayout]
 		let screens = WallpaperLayout.selectedScreens
 
 		guard let first = screens.first else {
-			activePages = [:]
-			// Clear the requested URL too, so reconnecting reloads even at the same size.
-			webViewController.loadURL("about:blank")
-			for surface in secondarySurfaces.values { surface.controller.loadURL("about:blank") }
-			for window in wallpaperWindows {
-				window.orderOut(self)
-			}
+			primaryDisplayID = nil
+			motionSummary = "Waiting for a display"
+			stopWallpaper()
 			return
 		}
 
 		primaryDisplayID = first.uuid
 		let frames = screens.map(WallpaperLayout.frame(for:))
 		let spanGeometry = WallpaperGeometry(frames: frames)
+		let clip = Defaults[.motionID].flatMap { MotionLibrary.current.clip(id: $0) }
+		let layout = showingMovie
+			? Defaults[.motionLayout].resolved(frames: frames, importedAspect: clip?.importedAspect)
+			: Defaults[.wallpaperLayout]
+		let scale = screens.map(\.backingScaleFactor).max() ?? 1
+		spanFormat = layout == .span ? .best(for: spanGeometry.bounds.size, scale: scale) : nil
+		individualFormats.removeAll()
+		for screen in screens {
+			guard let id = screen.uuid else { continue }
+			individualFormats[id] = .best(for: WallpaperLayout.frame(for: screen).size, scale: screen.backingScaleFactor)
+		}
+		if showingMovie {
+			let size = layout == .span ? spanGeometry.bounds.size : frames[0].size
+			let uniform = Set(screens.map(\.backingScaleFactor)).count == 1
+			let ratio = layout == .span ? scale : first.backingScaleFactor
+			let pixels = "\(Int(size.width * ratio)) × \(Int(size.height * ratio))"
+			switch layout {
+			case .span: motionSummary = "Spanning \(screens.count) displays" + (uniform ? " · \(pixels)" : " · mixed scales")
+			case .normal: motionSummary = "One display · \(pixels)"
+			default: motionSummary = screens.count == 1 ? "One display · \(pixels)" : "Repeating on \(screens.count) displays"
+			}
+		}
 		isSpanSplitAcrossWindows = layout == .span && WallpaperGeometry.spansWithWindowPerDisplay(
 			scales: screens.map(\.backingScaleFactor),
 			displaysHaveSeparateSpaces: NSScreen.screensHaveSeparateSpaces
@@ -228,7 +241,8 @@ final class AppState: ObservableObject {
 
 		for id in Array(secondarySurfaces.keys) where !additionalIDs.contains(id) {
 			let removed = secondarySurfaces.removeValue(forKey: id)
-			removed?.controller.cancelRetry()
+			removed?.controller.discardWebView()
+			removed?.window.stopMovie()
 			removed?.window.close()
 		}
 
@@ -254,9 +268,14 @@ final class AppState: ObservableObject {
 		}
 
 		sharedSpan = layout == .span && !isSpanSplitAcrossWindows
-		var pages = secondarySurfaces.mapValues(\.controller)
-		if let primaryDisplayID { pages[primaryDisplayID] = webViewController }
-		activePages = pages
+		if showingMovie {
+			if !activePages.isEmpty { activePages = [:] }
+		} else {
+			var pages = secondarySurfaces.mapValues(\.controller)
+			if let primaryDisplayID { pages[primaryDisplayID] = webViewController }
+			activePages = pages
+			if reloadTimer == nil { resetTimer() }
+		}
 		loadUserURL(force: false)
 		for window in wallpaperWindows where !window.isVisible {
 			window.collectionBehavior.toggleExistence(.canJoinAllSpaces, shouldExist: Defaults[.showOnAllSpaces])
@@ -266,11 +285,8 @@ final class AppState: ObservableObject {
 	}
 
 	func recreateWebViewAndReload() {
-		if isEnabled {
-			loadUserURL(recreate: true)
-		} else {
-			recreateOnEnable = true
-		}
+		guard !showingMovie else { return }
+		loadUserURL(recreate: true)
 	}
 
 	func reloadWebsite() {
@@ -278,7 +294,35 @@ final class AppState: ObservableObject {
 	}
 
 	func loadUserURL(force: Bool = true, recreate: Bool = false) {
-		guard isEnabled else {
+		guard isEnabled, !NSScreen.screens.isEmpty else {
+			return
+		}
+
+		motionError = nil
+		if let id = Defaults[.motionID] {
+			webViewError = nil
+			let clip = MotionLibrary.current.clip(id: id)
+			statusItemButton.toolTip = clip?.title
+			var shared = MotionPlaybackGroup()
+			func display(on window: DesktopWindow, using controller: WebViewController, displayID: UUID?) {
+				let format = spanFormat ?? displayID.flatMap { individualFormats[$0] } ?? .hd
+				let sources = clip?.sources(for: format) ?? []
+				controller.discardWebView()
+				guard let source = sources.first, FileManager.default.isReadableFile(atPath: source.path) else {
+					window.stopMovie()
+					motionError = "Video unavailable. Choose another wallpaper."
+					return
+				}
+				if force { window.stopMovie() }
+				let playback = window.showMovie(sources, sharing: &shared)
+				playback.onFailure = { [weak self] in
+					self?.motionError = "Video unavailable. Choose another wallpaper."
+				}
+			}
+			display(on: desktopWindow, using: webViewController, displayID: primaryDisplayID)
+			for (id, surface) in secondarySurfaces {
+				display(on: surface.window, using: surface.controller, displayID: id)
+			}
 			return
 		}
 
@@ -294,12 +338,10 @@ final class AppState: ObservableObject {
 			return websites.current
 		}
 
-		let shouldRecreate = recreate || recreateOnEnable
-		recreateOnEnable = false
 		do {
-			try displayWebsite(website(for: primaryDisplayID), on: desktopWindow, using: webViewController, force: force, recreate: shouldRecreate)
+			try displayWebsite(website(for: primaryDisplayID), on: desktopWindow, using: webViewController, force: force, recreate: recreate)
 			for (id, surface) in secondarySurfaces {
-				try displayWebsite(website(for: id), on: surface.window, using: surface.controller, force: force, recreate: shouldRecreate)
+				try displayWebsite(website(for: id), on: surface.window, using: surface.controller, force: force, recreate: recreate)
 			}
 		} catch {
 			error.presentAsModal()
@@ -313,13 +355,22 @@ final class AppState: ObservableObject {
 		force: Bool,
 		recreate: Bool
 	) throws {
-		if recreate || controller.website != website {
-			controller.website = website
-			controller.recreateWebView()
-			window.setWebView(controller.webView)
+		guard let website else {
+			controller.discardWebView()
+			window.stopMovie()
+			if controller === webViewController {
+				webViewError = nil
+				statusItemButton.toolTip = nil
+			}
+			return
 		}
+		if recreate || controller.website != website {
+			controller.discardWebView()
+			controller.website = website
+		}
+		window.setWebView(controller.webView)
 
-		let address = try website.map { try replacePlaceholders(of: $0.url, viewport: spanViewport ?? window.frame.size) } ?? URL("about:blank")
+		let address = try replacePlaceholders(of: website.url, viewport: spanViewport ?? window.frame.size)
 		if force || controller.requestedURL != address {
 			if controller === webViewController {
 				webViewError = nil
@@ -329,6 +380,7 @@ final class AppState: ObservableObject {
 	}
 
 	func toggleBrowsingMode() {
+		guard !showingMovie else { return }
 		Defaults[.isBrowsingMode].toggle()
 	}
 

@@ -7,6 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
+    <EmbeddedResource Include="../../Motion/*.mp4;../../Motion/*.jpg">
+      <LogicalName>Motion.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <Compile Include="../Webby/Preferences.cs" />
     <Compile Include="../Webby/Updates.cs" />
   </ItemGroup>
