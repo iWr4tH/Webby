@@ -58,15 +58,15 @@ static class MotionArtwork
 
 sealed class MotionCard : Button
 {
-    internal MotionClip? Clip { get; }
+    internal MotionClip Clip { get; }
     private readonly bool current;
     internal bool Selected { get; private set; }
 
-    internal MotionCard(MotionClip? clip, string? active)
+    internal MotionCard(MotionClip clip, string? active)
     {
         Clip = clip;
-        current = clip != null && clip.Id == active;
-        Text = clip?.Title ?? "Import MP4…";
+        current = clip.Id == active;
+        Text = clip.Title;
         UseMnemonic = false;
         AccessibleName = Text + (current ? ", Current wallpaper" : "");
         DoubleBuffered = true;
@@ -91,44 +91,32 @@ sealed class MotionCard : Button
         int pad = LogicalToDeviceUnits(5);
         int caption = Font.Height + pad;
         var area = Rectangle.Inflate(ClientRectangle, -pad, -pad);
-        if (Clip != null) area.Height -= caption;
+        area.Height -= caption;
         if (area.Width <= 0 || area.Height <= 0) return;
         using var path = MotionArtwork.Rounded(area, pad * 2);
         g.FillPath(SystemBrushes.ControlLight, path);
         const TextFormatFlags center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
-        if (Clip == null)
+        var state = g.Save();
+        g.SetClip(path);
+        if (Image != null) MotionArtwork.Draw(g, Image, area);
+        else TextRenderer.DrawText(g, "MP4", Font, area, ForeColor, center);
+        g.Restore(state);
+        if (Selected)
         {
-            using var outline = new Pen(SystemColors.GrayText) { DashStyle = DashStyle.Dash };
-            g.DrawPath(outline, path);
-            using var plus = new Font(Font.FontFamily, Font.Size * 2);
-            TextRenderer.DrawText(g, "+", plus, new Rectangle(area.X, area.Y, area.Width, area.Height - caption), ForeColor, center);
-            area.Offset(0, caption);
-            TextRenderer.DrawText(g, Text, Font, area, ForeColor, center);
+            using var pen = new Pen(SystemColors.Highlight, LogicalToDeviceUnits(3));
+            g.DrawPath(pen, path);
         }
-        else
+        var label = new Rectangle(area.Left, area.Bottom + pad, area.Width, Font.Height);
+        if (current)
         {
-            var state = g.Save();
-            g.SetClip(path);
-            if (Image != null) MotionArtwork.Draw(g, Image, area);
-            else TextRenderer.DrawText(g, "MP4", Font, area, ForeColor, center);
-            g.Restore(state);
-            if (Selected)
-            {
-                using var pen = new Pen(SystemColors.Highlight, LogicalToDeviceUnits(3));
-                g.DrawPath(pen, path);
-            }
-            var label = new Rectangle(area.Left, area.Bottom + pad, area.Width, Font.Height);
-            if (current)
-            {
-                const string badge = "✓ Current";
-                var size = TextRenderer.MeasureText(g, badge, Font);
-                TextRenderer.DrawText(g, badge, Font, label, SystemColors.Highlight,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
-                label.Width = Math.Max(0, label.Width - size.Width - pad);
-            }
-            TextRenderer.DrawText(g, Text, Font, label, ForeColor,
-                TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            const string badge = "✓ Current";
+            var size = TextRenderer.MeasureText(g, badge, Font);
+            TextRenderer.DrawText(g, badge, Font, label, SystemColors.Highlight,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            label.Width = Math.Max(0, label.Width - size.Width - pad);
         }
+        TextRenderer.DrawText(g, Text, Font, label, ForeColor,
+            TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
     }
 
@@ -147,6 +135,7 @@ sealed class MotionGallery : Form
     private readonly RadioButton mine = Choice("My displays");
     private readonly Panel preview = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Panel resolutions = new() { Dock = DockStyle.Fill, Height = 22, Margin = Padding.Empty };
+    private readonly Button importMovie = new() { Text = "Import MP4…", AutoSize = true };
     private readonly Button remove = new() { Text = "Remove…", AutoSize = true };
     private readonly Button stop = new() { Text = "Cancel Import", AutoSize = true, Visible = false };
     private readonly Button apply = new() { Text = "Set Wallpaper", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };
@@ -211,7 +200,7 @@ sealed class MotionGallery : Form
         var library = TwoColumns();
         library.Controls.Add(SettingsForm.Heading("Library"), 0, 0);
         var actions = new FlowLayoutPanel { AutoSize = true, MinimumSize = new Size(0, 30) };
-        actions.Controls.AddRange([remove, stop]);
+        actions.Controls.AddRange([remove, importMovie, stop]);
         library.Controls.Add(actions, 1, 0);
         rows.Controls.Add(library, 0, 3);
         rows.Controls.Add(cards, 0, 4);
@@ -232,6 +221,7 @@ sealed class MotionGallery : Form
         {
             if (screens.Length > 1 && layout != WallpaperLayout.Normal) ShowClip(Selection);
         };
+        importMovie.Click += (_, _) => ImportMovie();
         remove.Click += (_, _) => RemoveClip();
         stop.Click += (_, _) => CancelImport();
         preview.SizeChanged += (_, _) => PlacePages();
@@ -336,14 +326,13 @@ sealed class MotionGallery : Form
         if (closed) return;
         cards.SuspendLayout();
         foreach (var control in cards.Controls.Cast<Control>().ToArray()) control.Dispose();
-        foreach (var clip in MotionLibrary.Bundled.Concat(imports).Append(null))
+        foreach (var clip in MotionLibrary.Bundled.Concat(imports))
         {
             var card = new MotionCard(clip, active);
             card.Mark(clip == Selection);
             card.Click += (_, _) =>
             {
-                if (clip == null) ImportMovie();
-                else if (clip != Selection || loading == null) ShowClip(clip);
+                if (clip != Selection || loading == null) ShowClip(clip);
             };
             card.KeyDown += (_, args) =>
             {
@@ -353,7 +342,7 @@ sealed class MotionGallery : Form
                 args.SuppressKeyPress = true;
                 var next = (MotionCard)cards.Controls[index];
                 next.Focus();
-                if (next.Clip != null) next.PerformClick();
+                next.PerformClick();
             };
             cards.Controls.Add(card);
         }
@@ -363,7 +352,7 @@ sealed class MotionGallery : Form
         if (selected != null) cards.ScrollControlIntoView(selected);
         foreach (var card in cards.Controls.OfType<MotionCard>().ToArray())
         {
-            if (card.Clip == null || closed || card.IsDisposed) continue;
+            if (closed || card.IsDisposed) continue;
             var image = await Task.Run(() => MotionArtwork.LoadAsync(card.Clip));
             if (closed || card.IsDisposed) image?.Dispose();
             else card.Image = image;
@@ -392,7 +381,7 @@ sealed class MotionGallery : Form
         var cancellation = new CancellationTokenSource();
         var token = cancellation.Token;
         importing = cancellation;
-        cards.Enabled = apply.Enabled = one.Enabled = mine.Enabled = remove.Visible = false;
+        cards.Enabled = apply.Enabled = one.Enabled = mine.Enabled = importMovie.Visible = remove.Visible = false;
         stop.Visible = true;
         metadata.Text = "Copying video…";
         try
@@ -427,7 +416,7 @@ sealed class MotionGallery : Form
         importing?.Dispose();
         importing = null;
         pending = null;
-        cards.Enabled = one.Enabled = mine.Enabled = true;
+        cards.Enabled = one.Enabled = mine.Enabled = importMovie.Visible = true;
         stop.Visible = false;
     }
 

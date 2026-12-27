@@ -204,6 +204,42 @@ var motionRoot = Directory.CreateTempSubdirectory();
 try
 {
     var movies = new MotionLibrary(Path.Combine(motionRoot.FullName, "library"));
+    // Pin IDs, titles and order independently of the manifest and the app's resource filter.
+    MotionClip[] catalog = [
+        new("Fjord", "Northern Fjord"), new("Orbit", "Orbital Dawn"),
+        new("Meadow", "Summer Rise"), new("Turtle", "Astral Tide"),
+        new("Neon", "Lumen District"), new("Meridian", "Brass Meridian"),
+        new("Cirrus", "Sky Cathedral"), new("Grove", "Viridian Falls"),
+        new("Rain", "Rain on Glass"), new("Swell", "Glass Swell"),
+        new("Selene", "Mare Alba"), new("Vault", "Deepworks"),
+        new("Coupe", "Second Shift"), new("Pulse", "Signal Garden"),
+        new("Mica", "Mica"), new("Koi", "Brocade Pond"),
+        new("Ochre", "Saffron Gate"), new("Drift", "Lantern Drift"),
+        new("Tram", "Last Tram"), new("Beacon", "Beacon Point"),
+        new("Poppy", "Ember Bloom"), new("Flotilla", "Paper Fleet")
+    ];
+    Expect(MotionLibrary.Illustrations.SequenceEqual(catalog.Skip(2)), "Illustration IDs and titles in gallery order.");
+    string[] suffixes = [".mp4", "QHD.mp4", "UHD.mp4", "Compact.mp4", "Panorama.mp4", "Wide.mp4", ".jpg", "Compact.jpg"];
+    foreach (var scene in MotionLibrary.Illustrations)
+    {
+        var names = suffixes.Select(suffix => "Motion." + scene.Id + suffix).ToHashSet();
+        Expect(MotionLibrary.Available(scene, names), "Complete illustration is available.");
+        foreach (var name in names)
+            Expect(!MotionLibrary.Available(scene, names.Except([name]).ToHashSet()), "Hide incomplete illustrations.");
+    }
+    bool staging = args.SequenceEqual(["--allow-partial"]);
+    var resources = typeof(MotionLibrary).Assembly.GetManifestResourceNames().ToHashSet(StringComparer.Ordinal);
+    bool Complete(MotionClip clip) => suffixes.All(suffix => resources.Contains("Motion." + clip.Id + suffix));
+    var requiredClips = catalog.Where((clip, index) => !staging || index < 2 || Complete(clip)).ToArray();
+    var missing = requiredClips.Where(clip => !Complete(clip)).Select(clip => clip.Id).ToArray();
+    if (missing.Length > 0)
+    {
+        Console.Error.WriteLine($"Missing or incomplete scenes: {string.Join(", ", missing)}.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    Expect(MotionLibrary.Bundled.SequenceEqual(requiredClips), "Exact built-in IDs and titles in gallery order.");
+    Console.WriteLine($"Verified {requiredClips.Length} of {catalog.Length} built-ins in gallery order{(staging ? " (staging)" : "")}.");
     Expect(movies.Find("../Orbit") == null && movies.Find(Guid.NewGuid().ToString("N")) == null, "Reject invalid IDs.");
     Expect(MotionLibrary.Effective(WallpaperLayout.Fill, "Orbit") == WallpaperLayout.Repeat
         && MotionLibrary.Effective(WallpaperLayout.Tile, null) == WallpaperLayout.Tile
@@ -224,6 +260,8 @@ try
             && page.Playback(page.Address.AbsoluteUri, "Playing 3840x900") == new Size(3840, 900), "Recognize preview and desktop status.");
         using var bundled = MotionLibrary.Resource(clip.Id + ".mp4");
         using var poster = MotionLibrary.Resource(clip.Id + ".jpg");
+        using var compactPoster = MotionLibrary.Resource(clip.Id + "Compact.jpg");
+        Expect(compactPoster.Length > 1024 && !clip.Imported && movies.Find(clip.Id) == clip, "Panoramic poster and lookup.");
         var file = Path.Combine(page.Folder, "loop.mp4");
         Expect(poster.Length > 1024 && bundled.Length == new FileInfo(file).Length && bundled.Length > 1024, "Embedded movie and poster.");
         Expect(File.ReadAllText(Path.Combine(page.Folder, "player.html")).Contains("autoplay muted loop"), "Silent loop markup.");

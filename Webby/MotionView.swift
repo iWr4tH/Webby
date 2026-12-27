@@ -491,10 +491,13 @@ struct MotionGallery: View {
 					if importing != nil {
 						ProgressView().controlSize(.small)
 						Button("Cancel Import") { importing?.cancel() }
-					} else if selection.imported {
-						Button("Remove…") { confirmRemoval = true }
-							.disabled(selection.id == activeID)
-							.help("Choose another wallpaper before removing the current video.")
+					} else {
+						if selection.imported {
+							Button("Remove…") { confirmRemoval = true }
+								.disabled(selection.id == activeID)
+								.help("Choose another wallpaper before removing the current video.")
+						}
+						Button("Import MP4…", action: importMovie)
 					}
 				}.frame(height: 22)
 				library
@@ -597,16 +600,6 @@ struct MotionGallery: View {
 					ForEach(clips) { clip in
 						card(clip).id(clip.id)
 					}
-					Button(action: importMovie) {
-						VStack(spacing: 8) {
-							Image(systemName: "plus").font(.title)
-							Text("Import MP4…").fontWeight(.medium)
-						}
-						.frame(maxWidth: .infinity).frame(height: 125)
-						.background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
-						.overlay(RoundedRectangle(cornerRadius: 10).stroke(.secondary, style: StrokeStyle(dash: [4, 3])))
-						.contentShape(Rectangle())
-					}.buttonStyle(.plain)
 				}.padding(5)
 			}
 			.onChange(of: selection.id) { _, id in scroll.scrollTo(id) }

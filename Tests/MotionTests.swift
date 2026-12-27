@@ -17,21 +17,23 @@ private final class SimulatedWindow: NSWindow {
 struct MotionTests {
 	@MainActor
 	static func main() async throws {
-		_ = NSApplication.shared
 		let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-		try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-		defer { try? FileManager.default.removeItem(at: root) }
 		let library = MotionLibrary(resources: URL(fileURLWithPath: "Motion"),
 			imports: root.appendingPathComponent("copies"))
-		precondition(library.all.map(\.id) == ["Fjord", "Orbit"])
+		MotionCatalogTests.verify(library)
+		try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let installed = library.bundled
+		precondition(library.all == installed)
 		precondition(library.clip(id: "../Fjord") == nil)
+		_ = NSApplication.shared
 
 		let invalid = root.appendingPathComponent("bad.mp4")
 		try Data("no video".utf8).write(to: invalid)
 		do {
 			_ = try await library.add(invalid)
 			fatalError("Accepted a corrupt file")
-		} catch { precondition(library.all.count == 2) }
+		} catch { precondition(library.all.count == installed.count) }
 		let original = library.bundled[0]
 		let cancelled = Task { try await library.add(original.url) }
 		cancelled.cancel()
@@ -50,7 +52,7 @@ struct MotionTests {
 		precondition(library.all.contains(copy) && library.clip(id: copy.id) == copy)
 		try library.remove(copy)
 		try library.remove(original)
-		precondition(library.clip(id: copy.id) == nil && library.all.count == 2)
+		precondition(library.clip(id: copy.id) == nil && library.all.count == installed.count)
 		precondition(FileManager.default.fileExists(atPath: original.url.path))
 		print("Import, lookup, rejection and removal passed.")
 
@@ -60,6 +62,8 @@ struct MotionTests {
 		window.contentView = view
 		for clip in library.bundled {
 			guard let poster = clip.poster, NSImage(contentsOf: poster) != nil else { fatalError("Missing poster") }
+			let compact = library.resources.appendingPathComponent(clip.id + "Compact.jpg")
+			precondition(NSImage(contentsOf: compact) != nil)
 			let asset = AVURLAsset(url: clip.url)
 			let duration = try await asset.load(.duration).seconds
 			let audio = try await asset.loadTracks(withMediaType: .audio)
@@ -125,8 +129,12 @@ struct MotionTests {
 				let size = try await video[0].load(.naturalSize)
 				let rate = try await video[0].load(.nominalFrameRate)
 				precondition(rate == 24 && video.count == 1)
-				if format == .panorama { precondition(size == CGSize(width: 6400, height: 1500)) }
-				if format == .qhd { precondition(size == CGSize(width: 2560, height: 1440)) }
+				let sizes: [MotionFormat: CGSize] = [
+					.hd: CGSize(width: 1920, height: 1080), .qhd: CGSize(width: 2560, height: 1440),
+					.uhd: CGSize(width: 3840, height: 2160), .compact: CGSize(width: 3840, height: 900),
+					.panorama: CGSize(width: 6400, height: 1500), .wide: CGSize(width: 7680, height: 1800)
+				]
+				precondition(size == sizes[format])
 				if let fallback = format.fallback {
 					precondition(sources.last == clip.sources(for: fallback).first)
 					precondition(clip.previewSources(for: size).first == sources.last)

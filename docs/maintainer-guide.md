@@ -24,6 +24,23 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 
 Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video has independent layout and display selections. An absent video display list follows all connected screens. Screen savers remain website-only.
 
+Northern Fjord and Orbital Dawn stay first. Both apps then read [Illustrations.json](../Motion/Illustrations.json) in order and offer each additional title once its six MP4s and two JPEGs are packaged. macOS copies the Motion folder. Both Windows projects embed the same files with the `Motion.` resource prefix. Only the chosen movie and any fallback are extracted for playback. Keep render sources, proof images, sample clips and partial files outside the packaged folder.
+
+The Mac catalog and playback tests and the Windows suite **require all 22 built-ins by default**. They compare IDs and titles in exact gallery order, starting with `Fjord` (Northern Fjord) and `Orbit` (Orbital Dawn). Each entry needs six movies and both posters. The tests also remove each required filename in turn from an in-memory set for every illustration and check that the app hides the incomplete scene.
+
+Use the [preview and encoding instructions](../tools/Motion/README.md#preview-and-encode) to prepare the files. The standalone Mac catalog check runs without starting Webby.
+
+**Mac, zsh, from the repository root**
+
+~~~sh
+swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Tests/MotionCatalogTests.swift -o /tmp/webby-catalog-tests
+/tmp/webby-catalog-tests
+~~~
+
+In **Windows PowerShell from the repository root**, run `dotnet run --project Windows/Tests` with .NET 10. After copying the verified files, also run `python3 tools/Motion/collection.py check Motion` in **Mac zsh** to check the streams and byte count before packaging. The media total excludes the executable, runtime and the local copy Webby creates when a Windows user installs the saver.
+
+For staging only, use `/tmp/webby-catalog-tests --allow-partial` or `/tmp/webby-motion-tests --allow-partial` in **Mac zsh**, or `dotnet run --project Windows/Tests -- --allow-partial` in **Windows PowerShell**. This still requires both complete originals, the exact 20-entry manifest and every fully packaged illustration in order. Rerun without the flag for full verification.
+
 Automatic mode sorts frames by horizontal position. Adjacent landscape screens must meet within two desktop units and share at least 55% of the bounding height. Built-ins span ratios from 2.2 through 6.25. For imports, compare the video aspect to the span and require a visible fraction of at least 75%. Imports without dimensions use a 16∶9 estimate until reimported. This decision happens after display selection and runs again on topology changes.
 
 Choose framing from the target canvas ratio. Treat 2.2 and above as panoramic. Choose the smallest source in that family that covers both pixel dimensions, or the largest available size when none fits. Test 2560 × 1440 for QHD and 6400 × 1440 for Panorama. Increasing either dimension past 2560 × 1440 or 6400 × 1500 must select UHD or Wide respectively. The smaller gallery and decoder fallback formats stay HD and Compact. macOS uses the highest backing scale for the common canvas while preserving the arrangement in points. Windows uses the combined desktop pixel rectangle. Test one HD, one 4K, two HD, three HD, three QHD, a 6000 × 1800 canvas and a disconnected middle display.
@@ -44,6 +61,7 @@ Windows uses a separate WebView2 profile. Each player maps one app-owned folder 
 
 ### Gallery acceptance checks
 
+- With all 22 scenes, scroll from Northern Fjord through Paper Fleet, then through imported videos. Verify **Import MP4…** remains beside **Library**, including at the minimum window size. Reopen on a selection near the bottom and check keyboard navigation, focus, the current badge and the two preview layouts.
 - Start with a fictional website. On a bottom-aligned 1920 × 1080, 2560 × 1440, 1920 × 1080 row, verify 30%, 40%, 30% widths and a higher middle screen at equal scale. Uncheck the middle screen and verify the gap in Repeat and manual Span. Check a portrait screen, a single screen, a high display scale and reconnect while the gallery is open.
 - Select another card by keyboard. Verify **Current** stays put, focus is visible, and **One display** leaves the footer unchanged. Cancel, reopen and use **Set Wallpaper**. Verify the title, thumbnail, and layout in Settings. On Windows edit the website address and display choices, open and cancel the gallery, then set a scene. Return to Website before clicking Apply. Verify the draft, the current badge when reopening the gallery, and the separately remembered motion settings.
 - Cancel a large import, close during validation, retry a damaged MP4 and check the library after reopening. Verify a successful import gets a thumbnail, survives Cancel and cannot be removed while current. Switch rapidly between scenes and close the gallery. On Windows verify only the latest preview can enable Set and controller counts return to baseline.
@@ -52,7 +70,8 @@ Windows uses a separate WebView2 profile. Each player maps one app-owned folder 
 **Mac, zsh, from the repository root** — run offscreen player tests in a logged-in session.
 
 ~~~sh
-swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
+swiftc -D MOTION_PLAYBACK_TESTS Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift \
+  Tests/MotionCatalogTests.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
 /tmp/webby-motion-tests
 ~~~
 
@@ -147,11 +166,13 @@ On Windows use .NET 10 and the commands in the [Windows guide](../Windows/README
 
 ## GitHub releases
 
-Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Webby’s **Check for Updates** button reads the public GitHub release list when clicked. It looks for uploaded ZIPs for the current platform and sorts numeric versions, including releases marked as previews. The release tag must be formatted as three numbers, such as `v0.3.0`, and the archive names must match the check on both platforms. Users open the matching download and replace the app and saver. Their settings are stored separately.
+Publish manual downloads through [Webby Releases](https://github.com/iWr4tH/Webby/releases). Build and package locally from the reviewed commit on the default branch. Record the commit you intend to tag. The source branch can contain newer changes than the release; describe only the features present at the release tag. Webby’s **Check for Updates** button reads the public GitHub release list when clicked. It looks for uploaded ZIPs for the current platform and sorts numeric versions, including releases marked as previews. The release tag must be formatted as three numbers, such as `v0.3.0`, and the archive names must match the check on both platforms. Mac users open the matching download and replace the app and saver. Settings are stored separately on both platforms.
 
-1. Build the Mac app and saver with the shared Xcode scheme. On Windows, publish a self-contained single-file build for x64 and ARM64. Put the executable in each Windows ZIP as both `Webby.exe` and `Webby.scr`.
+Windows users extract the matching ZIP to a writable folder and run `Webby.exe`. Users who want the saver choose **Screen Saver → Use as Windows screen saver…** on first use and again after each update. Webby creates or refreshes `Webby.scr` beside the executable as needed. Wallpaper-only users need no settings changes.
+
+1. Build the Mac app and saver with the shared Xcode scheme. On Windows, publish a self-contained single-file build for x64 and ARM64. Package one `Webby.exe` per Windows ZIP with the notices below. Omit `Webby.scr`. Check that each finished ZIP is **under 2 GiB** to meet [GitHub’s per-file release limit](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases#storage-and-bandwidth-quotas).
 2. Include Webby’s MIT copyright and permission notices and the license and notice files for redistributed dependencies. Get the notices for the versions pinned by the build. Keep archives and machine-specific settings out of Git.
-3. For Mac ZIPs, strip debug symbols from the app, embedded extension, and both copies of the saver (embedded and standalone) to remove absolute build paths. Sign the modified bundles again, starting with the embedded extension and saver. Extract the finished ZIP and verify signatures and architectures. For Windows, verify that both filenames contain the same executable and that the bundled WebView2 loader matches the architecture.
+3. For Mac ZIPs, strip debug symbols from the app, embedded extension, and both copies of the saver (embedded and standalone) to remove absolute build paths. Sign the modified bundles again, starting with the embedded extension and saver. Extract the finished ZIP and verify signatures and architectures. On Windows, verify that the bundled WebView2 loader matches the architecture. Test both first-time saver installation and an update using the extracted app. In each case, [compare the SHA-256 hashes](../Windows/README.md#build-and-verify) of the generated `Webby.scr` and `Webby.exe`. They must match.
 4. Audit the tracked source, reachable Git history, pull request text, and exact ZIPs for credentials, private links, and personal data. Check the author display names as well as email addresses. GitHub’s no-reply email setting still allows a display name in merge metadata. Confirm that distributed saver settings have empty local fallbacks.
 5. Create a SHA-256 checksum file for the three ZIPs. Tag the reviewed commit locally and upload the ZIPs and checksum file to a draft release. Compare the uploaded asset digests against the local files before publishing. After publishing, verify each download while signed out. Keep the previous release available as a rollback.
 6. Mark a package as a preview when native compatibility is still being checked. Identify unsigned or unnotarized downloads in the release notes and link the [compatibility record](compatibility.md).

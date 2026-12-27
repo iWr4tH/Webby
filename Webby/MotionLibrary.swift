@@ -43,10 +43,35 @@ struct MotionLibrary {
 
 	let resources: URL
 	let imports: URL
+	let bundled: [MotionClip]
 
-	var bundled: [MotionClip] {
-		[("Fjord", "Northern Fjord"), ("Orbit", "Orbital Dawn")].map { id, title in
-			MotionClip(id: id, title: title, url: resources.appendingPathComponent(id + ".mp4"),
+	struct Illustration: Decodable {
+		let id: String
+		let title: String
+
+		func available(in files: Set<String>) -> Bool {
+			files.contains(id + ".jpg") && files.contains(id + "Compact.jpg")
+				&& MotionFormat.allCases.allSatisfy { files.contains(id + $0.rawValue + ".mp4") }
+		}
+	}
+
+	static func illustrations(in resources: URL) throws -> [Illustration] {
+		let data = try Data(contentsOf: resources.appendingPathComponent("Illustrations.json"))
+		return try JSONDecoder().decode([Illustration].self, from: data)
+	}
+
+	init(resources: URL, imports: URL) {
+		self.resources = resources
+		self.imports = imports
+		let originals = [Illustration(id: "Fjord", title: "Northern Fjord"), Illustration(id: "Orbit", title: "Orbital Dawn")]
+		// A render can be staged one complete scene at a time. Scan the bundle
+		// once, without opening any videos or changing saved wallpaper IDs.
+		let files = Set((try? FileManager.default.contentsOfDirectory(atPath: resources.path)) ?? [])
+		let additions = (try? Self.illustrations(in: resources)) ?? []
+		let ready = additions.filter { $0.available(in: files) }
+		bundled = (originals + ready).map { scene in
+			let (id, title) = (scene.id, scene.title)
+			return MotionClip(id: id, title: title, url: resources.appendingPathComponent(id + ".mp4"),
 				poster: resources.appendingPathComponent(id + ".jpg"))
 		}
 	}

@@ -21,7 +21,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
-    <EmbeddedResource Include="../../Motion/*.mp4;../../Motion/*.jpg">
+    <EmbeddedResource Include="../../Motion/*.mp4;../../Motion/*.jpg;../../Motion/Illustrations.json">
       <LogicalName>Motion.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <!-- Webby hosts the controller directly, so it only needs Core and the native loader. -->

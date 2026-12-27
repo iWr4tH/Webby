@@ -32,7 +32,40 @@ enum MotionFormat { HD, QHD, UHD, Compact, Panorama, Wide }
 /// A preference contains an opaque ID, never a URL or an arbitrary file path.
 sealed class MotionLibrary(string root)
 {
-    internal static readonly MotionClip[] Bundled = [new("Fjord", "Northern Fjord"), new("Orbit", "Orbital Dawn")];
+    internal static readonly MotionClip[] Illustrations = ReadIllustrations();
+    internal static readonly MotionClip[] Bundled = AvailableClips();
+
+    private static MotionClip[] ReadIllustrations()
+    {
+        try
+        {
+            using var stream = Resource("Illustrations.json");
+            return System.Text.Json.JsonSerializer.Deserialize<MotionClip[]>(stream, System.Text.Json.JsonSerializerOptions.Web) ?? [];
+        }
+        catch (Exception error) when (error is IOException or System.Text.Json.JsonException)
+        {
+            // Leave the originals and imports usable if the catalog is missing or damaged.
+            return [];
+        }
+    }
+
+    private static MotionClip[] AvailableClips()
+    {
+        // Check names once. Only the player extracts a selected variant.
+        var files = typeof(MotionLibrary).Assembly.GetManifestResourceNames().ToHashSet(StringComparer.Ordinal);
+        return [
+            new("Fjord", "Northern Fjord"), new("Orbit", "Orbital Dawn"),
+            .. Illustrations.Where(clip => Available(clip, files))
+        ];
+    }
+
+    internal static bool Available(MotionClip clip, IReadOnlySet<string> files)
+    {
+        string stem = "Motion." + clip.Id;
+        return files.Contains(stem + ".jpg") && files.Contains(stem + "Compact.jpg") &&
+            Enum.GetValues<MotionFormat>().All(format =>
+                files.Contains(stem + (format == MotionFormat.HD ? "" : format.ToString()) + ".mp4"));
+    }
 
     internal static Stream Resource(string name) =>
         typeof(MotionLibrary).Assembly.GetManifestResourceStream("Motion." + name)
