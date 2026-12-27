@@ -1,17 +1,17 @@
 # Webby motion preview and deployment handoff
 
-December 26, 2026. The original diagnostics used `0b82a2c`. The current local preview is `e0f629f`. The motion work was local and unmerged. Diagnostics are paused. The continuing Webby session owns the Dock changes and next deployment.
+[PR #19](https://github.com/iWr4tH/Webby/pull/19) merged into `stable` at `b7b4d06` on December 27, 2026 (UTC). Its files match the tested commit `290ecca`. The merge did not publish a release. The preview packages use `e0f629f`. The earlier measurements below cover `0b82a2c`.
 
 ## Webby to-do
 
-The continuing Webby session owns verification and the next deployment. The Mac Dock and Windows taskbar controls were implemented locally in `e0f629f`. The earlier measurements below cover `0b82a2c`. Keep any newer verification results with the build that was actually tested.
+Record results against the build actually tested. Performance diagnostics remain paused.
 
 ### Before the next deployment
 
 - [x] Mac preview `e0f629f` passed the [icon visibility checks](maintainer-guide.md) in both modes, including closing, minimizing, reopening from the menu bar, pausing, resuming and relaunching. The same three wallpaper windows stayed in place. A separate three-layer test confirmed the same player and item advanced across policy changes. Left Orbital Dawn spanning three displays with the Dock hidden. Login settings were unchanged. A system restart was not tested.
 - [ ] **Christian · Test the Windows preview on a PC.** Extract `Webby-Motion-Preview-win-x64-e0f629f.zip` for Intel or AMD, or `Webby-Motion-Preview-win-arm64-e0f629f.zip` for Windows on ARM. Quit other Webby copies and run `Webby.exe`. The unsigned build includes .NET and requires Edge WebView2. Choose Orbital Dawn and Span. In General, toggle **Show in taskbar** both ways. Check immediate visibility, uninterrupted video and usable Settings. Minimize and close Settings separately, then reopen from the tray in each mode. Check that pending edits survive. Quit from the tray, relaunch in both modes and check the saved choice after the next ordinary restart. Leave login and saver settings unchanged. Record the revision, Windows version, architecture, display layout and any failing step in the [results template](compatibility/RESULTS-TEMPLATE.md).
 - [ ] On Windows hardware, run Orbital Dawn across three displays. Check proportions, continuous playback, pause when fully covered, resume on reveal, and recovery after display reconnect. Record the build tested. Keep the separate screen saver check in [issue 15](https://github.com/iWr4tH/Webby/issues/15).
-- [ ] Have the continuing session record the deployment target, approved scope, tested revision and rollback build. Keep public tracking, review and release pending until authorized. Check existing issues again before posting.
+- [ ] Before any deployment, record the target, approved scope, tested revision and rollback build. Obtain separate approval for a release.
 
 ### Local Windows packages · e0f629f
 
@@ -25,11 +25,13 @@ To rebuild, export `Windows`, `Motion` and `license` from that revision to a cle
 - [ ] Investigate the occasional missed pause. Verify the covering windows’ bounds and stacking order during repeated short covers, Space switches and sleep or wake. Check that the final visible display pauses and a different display can resume first on the same queue.
 - [ ] If assessing smoothness, measure actual frame presentation through a loop and a display reveal. Player readiness and clock progress alone cannot rule out dropped frames.
 
-## Restart prompt
+## Resume Windows testing
 
-Continue in the registered checkout at `~/Workspace/.worktrees/webby/moving-wallpapers` on `codex/moving-wallpapers`. Keep its original task record held. First check the current branch, local changes and newer owner instructions. Read the [maintainer guide](maintainer-guide.md). Leave the stable checkout alone. This handoff grants no permission for public tracking, pushes, reviews, merges, releases, CI changes or permanent desktop, login or saver settings. Use local tools and existing subscriptions. Confirm the deployment target and authority from the continuing session before deploying.
+Start with the [PC checklist](#webby-to-do) and the retained Windows ZIP for the machine’s architecture. The preview runs independently of the source checkout. Leave the Mac preview running and diagnostics paused unless requested otherwise.
 
-The local icon implementation supersedes the earlier prompt. Preserve newer work. For a local rollback, restore icon visibility from the menu bar or tray. To return to the earlier preview, quit only the isolated preview and reopen the retained build. Avoid running two copies together.
+The original moving-wallpapers checkout and local branch were removed after the merge. For code changes, start a new task from current `stable` and follow the [maintainer guide](maintainer-guide.md). The remote feature branch was retained under [Webby’s repository rules](../AGENTS.md).
+
+To restore the icon, reopen Settings from the menu bar or tray and turn visibility on in General. To return to an earlier build, quit the isolated preview first. Avoid running two copies together.
 
 ## Motion work and evidence
 
