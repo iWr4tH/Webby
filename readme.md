@@ -16,11 +16,13 @@ Open **Webby.app**. Use the menu bar icon to choose a wallpaper, pause or resume
 
 ### Moving wallpapers
 
-In **Settings → Wallpaper**, select **Moving Wallpaper**. Select a thumbnail to preview **Northern Fjord**, **Orbital Dawn** or an imported video. The outline follows your selection. **Current** marks the applied scene. The built-in scenes play offline in silent 20-second loops.
+In **Settings → Wallpaper**, select **Moving Wallpaper**. Scroll through **Library** and select a thumbnail to preview a built-in scene or an imported video. The outline follows your selection. **Current** marks the applied scene. The built-in scenes play offline in silent 20-second loops.
+
+The full collection has 22 scenes, including **Northern Fjord**, **Orbital Dawn** and [20 original illustrations](./tools/Motion/README.md#illustrated-scenes). Try **Summer Rise** for a sunny meadow, **Astral Tide** for a cosmic turtle or **Second Shift** for a silver gull-wing coupe. **Signal Garden** is a silent animation and uses no audio input. Local builds show the illustrations packaged with that build.
 
 **My displays** shows the selected screens in their desktop positions, including gaps. **One display** compares the first selected screen. This switch affects only the preview. The summary beside **Cancel** describes the layout that **Set Wallpaper** applies immediately. Press Escape to cancel. To change scenes later, use **Choose…** beside the active thumbnail.
 
-**Import MP4…** copies a video into Webby’s local library. Choose H.264 MP4 for both platforms. Webby mutes imported audio. **Cancel Import** stops a copy in progress. Completed imports stay in the library when you cancel the gallery. Select an imported thumbnail and choose **Remove…** to discard the copy. Change wallpapers first if it’s current. Your original stays untouched.
+Choose **Import MP4…** beside the **Library** heading to copy a video into Webby’s local library. Choose H.264 MP4 for both platforms. Webby mutes imported audio. **Cancel Import** stops a copy in progress. Completed imports stay in the library when you cancel the gallery. Select an imported thumbnail and choose **Remove…** to discard the copy. Change wallpapers first if it’s current. Your original stays untouched.
 
 Moving wallpapers pause automatically when all the displays showing the same playback are fully covered. Uncover any part of a spanning wallpaper to resume it from the same point. Transparent windows and gaps can leave the wallpaper visible. Website and screen saver behavior stays separate.
 

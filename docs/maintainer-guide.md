@@ -24,6 +24,23 @@ Follow the cross-platform rule in [AGENTS.md](../AGENTS.md). Keep the settings n
 
 Both apps bundle MP4 loops and JPEG posters from [Motion](../Motion). The [renderer](../tools/Motion/README.md) is only for generating assets. Keep clip IDs stable. An absent motion ID means website mode. Video has independent layout and display selections. An absent video display list follows all connected screens. Screen savers remain website-only.
 
+Northern Fjord and Orbital Dawn stay first. Both apps then read [Illustrations.json](../Motion/Illustrations.json) in order and offer each additional title once its six MP4s and two JPEGs are packaged. macOS copies the Motion folder. Both Windows projects embed the same files with the `Motion.` resource prefix. Only the chosen movie and any fallback are extracted for playback. Keep render sources, proof images, sample clips and partial files outside the packaged folder.
+
+The Mac catalog and playback tests and the Windows suite **require all 22 built-ins by default**. They compare IDs and titles in exact gallery order, starting with `Fjord` (Northern Fjord) and `Orbit` (Orbital Dawn). Each entry needs six movies and both posters. The tests also remove each required filename in turn from an in-memory set for every illustration and check that the app hides the incomplete scene.
+
+Use the [preview and encoding instructions](../tools/Motion/README.md#preview-and-encode) to prepare the files. The standalone Mac catalog check runs without starting Webby.
+
+**Mac, zsh, from the repository root**
+
+~~~sh
+swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Tests/MotionCatalogTests.swift -o /tmp/webby-catalog-tests
+/tmp/webby-catalog-tests
+~~~
+
+In **Windows PowerShell from the repository root**, run `dotnet run --project Windows/Tests` with .NET 10. After copying the verified files, also run `python3 tools/Motion/collection.py check Motion` in **Mac zsh** to check the streams and byte count before packaging. The media total excludes the executable, runtime and the second copy used by the saver.
+
+For staging only, use `/tmp/webby-catalog-tests --allow-partial` or `/tmp/webby-motion-tests --allow-partial` in **Mac zsh**, or `dotnet run --project Windows/Tests -- --allow-partial` in **Windows PowerShell**. This still requires both complete originals, the exact 20-entry manifest and every fully packaged illustration in order. Rerun without the flag for full verification.
+
 Automatic mode sorts frames by horizontal position. Adjacent landscape screens must meet within two desktop units and share at least 55% of the bounding height. Built-ins span ratios from 2.2 through 6.25. For imports, compare the video aspect to the span and require a visible fraction of at least 75%. Imports without dimensions use a 16∶9 estimate until reimported. This decision happens after display selection and runs again on topology changes.
 
 Choose framing from the target canvas ratio. Treat 2.2 and above as panoramic. Choose the smallest source in that family that covers both pixel dimensions, or the largest available size when none fits. Test 2560 × 1440 for QHD and 6400 × 1440 for Panorama. Increasing either dimension past 2560 × 1440 or 6400 × 1500 must select UHD or Wide respectively. The smaller gallery and decoder fallback formats stay HD and Compact. macOS uses the highest backing scale for the common canvas while preserving the arrangement in points. Windows uses the combined desktop pixel rectangle. Test one HD, one 4K, two HD, three HD, three QHD, a 6000 × 1800 canvas and a disconnected middle display.
@@ -44,6 +61,7 @@ Windows uses a separate WebView2 profile. Each player maps one app-owned folder 
 
 ### Gallery acceptance checks
 
+- With all 22 scenes, scroll from Northern Fjord through Paper Fleet, then through imported videos. Verify **Import MP4…** remains beside **Library**, including at the minimum window size. Reopen on a selection near the bottom and check keyboard navigation, focus, the current badge and the two preview layouts.
 - Start with a fictional website. On a bottom-aligned 1920 × 1080, 2560 × 1440, 1920 × 1080 row, verify 30%, 40%, 30% widths and a higher middle screen at equal scale. Uncheck the middle screen and verify the gap in Repeat and manual Span. Check a portrait screen, a single screen, a high display scale and reconnect while the gallery is open.
 - Select another card by keyboard. Verify **Current** stays put, focus is visible, and **One display** leaves the footer unchanged. Cancel, reopen and use **Set Wallpaper**. Verify the title, thumbnail, and layout in Settings. On Windows edit the website address and display choices, open and cancel the gallery, then set a scene. Return to Website before clicking Apply. Verify the draft, the current badge when reopening the gallery, and the separately remembered motion settings.
 - Cancel a large import, close during validation, retry a damaged MP4 and check the library after reopening. Verify a successful import gets a thumbnail, survives Cancel and cannot be removed while current. Switch rapidly between scenes and close the gallery. On Windows verify only the latest preview can enable Set and controller counts return to baseline.
@@ -52,7 +70,8 @@ Windows uses a separate WebView2 profile. Each player maps one app-owned folder 
 **Mac, zsh, from the repository root** — run offscreen player tests in a logged-in session.
 
 ~~~sh
-swiftc Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
+swiftc -D MOTION_PLAYBACK_TESTS Webby/WallpaperLayout.swift Webby/MotionLibrary.swift Webby/MotionView.swift \
+  Tests/MotionCatalogTests.swift Tests/MotionTests.swift -o /tmp/webby-motion-tests
 /tmp/webby-motion-tests
 ~~~
 
