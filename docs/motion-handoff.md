@@ -2,13 +2,27 @@
 
 December 26, 2026. The last Mac preview tested in this session was `0b82a2c`. The motion work was local and unmerged. Diagnostics are paused. The continuing Webby session owns the Dock changes and next deployment.
 
+## Webby to-do
+
+The continuing Webby session owns verification and the next deployment. The Mac Dock and Windows taskbar controls were implemented locally in `e0f629f`. The earlier measurements below cover `0b82a2c`. Keep any newer verification results with the build that was actually tested.
+
+### Before the next deployment
+
+- [ ] Reconcile the latest build with the [icon visibility checks](maintainer-guide.md). Record any missing Mac and Windows results for hiding and restoring the icon, reopening settings, quitting, relaunching and keeping playback uninterrupted.
+- [ ] On Windows hardware, run Orbital Dawn across three displays. Check proportions, continuous playback, pause when fully covered, resume on reveal, and recovery after display reconnect. Record the build tested. Keep the separate screen saver check in [issue 15](https://github.com/iWr4tH/Webby/issues/15).
+- [ ] Have the continuing session record the deployment target, approved scope, tested revision and rollback build. Keep public tracking, review and release pending until authorized. Check existing issues again before posting.
+
+### Diagnostics paused until requested
+
+- [ ] Repeat the [whole-Mac comparison](#whole-mac-power) when the GPU is idle. Check whether WindowServer’s extra CPU use persists. Measure Windows power separately on a Windows machine.
+- [ ] Investigate the occasional missed pause. Verify the covering windows’ bounds and stacking order during repeated short covers, Space switches and sleep or wake. Check that the final visible display pauses and a different display can resume first on the same queue.
+- [ ] If assessing smoothness, measure actual frame presentation through a loop and a display reveal. Player readiness and clock progress alone cannot rule out dropped frames.
+
 ## Restart prompt
 
 Continue in the registered checkout at `~/Workspace/.worktrees/webby/moving-wallpapers` on `codex/moving-wallpapers`. Keep its original task record held. First check the current branch, local changes and newer owner instructions. Read the [maintainer guide](maintainer-guide.md). Leave the stable checkout alone. This handoff grants no permission for public tracking, pushes, reviews, merges, releases, CI changes or permanent desktop, login or saver settings. Use local tools and existing subscriptions. Confirm the deployment target and authority from the continuing session before deploying.
 
-This note supersedes the original icon prompt. This session supplied the prompt only. Work on **Show in Dock** was already visible in the checkout during handoff. Preserve it and check its current state before changing anything. The goal is to hide or restore the running icon without quitting Webby or interrupting a movie. Check macOS activation policy, menu bar access and settings focus. Check the Windows taskbar equivalent and existing notification area controls. Keep settings, playback controls and quit reachable. Verify that closing settings leaves playback running, the choice persists after relaunch, and launch at login remains unchanged. Avoid polling and leave user-pinned shortcuts alone.
-
-Keep Orbital Dawn spanning three displays in the isolated local preview. Test toggling during playback and reopening settings with the icon hidden. To reverse the choice, restore visibility from the menu bar or tray. To return to the earlier build, quit only the isolated preview and reopen the retained preview. Avoid running two copies together.
+The local icon implementation supersedes the earlier prompt. Preserve newer work. For a local rollback, restore icon visibility from the menu bar or tray. To return to the earlier preview, quit only the isolated preview and reopen the retained build. Avoid running two copies together.
 
 ## Motion work and evidence
 
