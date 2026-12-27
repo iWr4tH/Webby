@@ -37,6 +37,7 @@ record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displa
         MotionId != null && MotionDisplays == null ? available : WallpaperPlan.Select(available,
             MotionId != null ? MotionDisplays! : Displays ?? []);
 }
+record WindowSettings(bool ShowInTaskbar = true);
 record SaverSettings(string Address, bool Span = false, Dictionary<string, string>? DisplayWebsites = null);
 
 static class Preferences
@@ -46,6 +47,8 @@ static class Preferences
 
     internal static WallpaperSettings Wallpaper() =>
         Read(Path.Combine(Folder, "wallpaper.json"), new WallpaperSettings("", WallpaperLayout.Normal, [], false));
+    internal static WindowSettings Window() => Read(Path.Combine(Folder, "window.json"), new WindowSettings());
+    internal static void Save(WindowSettings settings) => Write("window.json", settings);
     internal static SaverSettings Saver() => Read(Path.Combine(Folder, "screensaver.json"), new SaverSettings(""));
     internal static void Save(WallpaperSettings settings) => Write("wallpaper.json", settings);
     internal static void Save(SaverSettings settings) => Write("screensaver.json", settings);

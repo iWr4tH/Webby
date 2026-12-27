@@ -83,12 +83,6 @@ extension AppState {
 			}
 			.store(in: &cancellables)
 
-		Defaults.publisher(.hideMenuBarIcon)
-			.sink { [self] _ in
-				handleMenuBarIcon()
-			}
-			.store(in: &cancellables)
-
 		Defaults.publisher(.opacity, options: [])
 			.receive(on: DispatchQueue.main)
 			.sink { [self] _ in updateWindowAppearance() }

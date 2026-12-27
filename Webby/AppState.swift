@@ -12,7 +12,6 @@ final class AppState: ObservableObject {
 
 	private(set) lazy var statusItem = with(NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)) {
 		$0.isVisible = true
-		$0.behavior = [.removalAllowed, .terminationOnRemoval]
 		$0.menu = menu
 		$0.button!.image = NSImage(named: "WebbyStatus")
 		$0.button!.setAccessibilityTitle(SSApp.name)
@@ -142,20 +141,7 @@ final class AppState: ObservableObject {
 		#endif
 	}
 
-	func handleMenuBarIcon() {
-		statusItem.isVisible = true
-
-		delay(.seconds(5)) { [self] in
-			guard Defaults[.hideMenuBarIcon] else {
-				return
-			}
-
-			statusItem.isVisible = false
-		}
-	}
-
 	func handleAppReopen() {
-		handleMenuBarIcon()
 		SSApp.showSettingsWindow()
 	}
 

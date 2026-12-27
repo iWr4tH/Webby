@@ -46,11 +46,21 @@ struct AppMain: App {
 	}
 }
 
+extension SSApp {
+	@MainActor
+	static func applyDockVisibility(_ visible: Bool) -> Bool {
+		let policy: NSApplication.ActivationPolicy = visible ? .regular : .accessory
+		return NSApp.activationPolicy() == policy || NSApp.setActivationPolicy(policy)
+	}
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
 	// Without this, Webby quits when the screen is locked. (macOS 13.2)
 	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
 	func applicationWillFinishLaunching(_ notification: Notification) {
+		// Start as an agent so a hidden Dock icon never flashes at login.
+		_ = SSApp.applyDockVisibility(Defaults[.showInDock])
 		// It's important that this is here so it's registered in time.
 		AppState.shared.setUpURLCommands()
 	}

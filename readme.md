@@ -12,7 +12,7 @@ Webby Settings has four tabs. **Wallpaper** and **Screen Saver** sit side by sid
 
 ## Wallpaper
 
-Open **Webby.app**. Its **Horizon** icon stays in the Dock while Webby runs. Click it to reopen settings. Use the matching icon in the menu bar to add websites, switch between saved sites, or open settings. You can minimize Settings or switch to another app to put it in the background. Click Webby in the Dock to bring Settings forward again.
+Open **Webby.app**. Use the menu bar icon to choose a wallpaper, pause or resume it, open Settings, or quit. Closing Settings keeps Webby running. When the Dock icon is visible, click it to reopen Settings.
 
 ### Moving wallpapers
 
@@ -76,6 +76,7 @@ If neither Webby nor Options can save an address, a local build can provide a fa
 
 ## General
 
+- **Show in Dock** is on by default. Turn it off for menu bar only. The change takes effect immediately and Webby remembers it across launches.
 - **Launch at login** starts Webby when you log in.
 - **Keep awake** holds off sleep while Webby is running. **Keep the computer awake** still lets the display turn off and the screen saver start. **Keep the computer and display awake** keeps the display on, which also stops macOS from starting the screen saver.
 

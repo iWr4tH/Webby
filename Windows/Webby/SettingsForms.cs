@@ -67,6 +67,7 @@ sealed class SettingsForm : Form
     private readonly Label help = Hint();
     private readonly Label status = Hint();
 
+    private readonly CheckBox showInTaskbar = new() { Text = "Show in taskbar", AutoSize = true };
     private readonly CheckBox launchAtLogin = new() { Text = "Launch at login", AutoSize = true };
     private readonly ComboBox keepAwake = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly Label runtime = Hint();
@@ -86,6 +87,11 @@ sealed class SettingsForm : Form
     internal SettingsForm(Action<WallpaperSettings> onApply)
     {
         this.onApply = onApply;
+        ShowInTaskbar = showInTaskbar.Checked = Preferences.Window().ShowInTaskbar;
+        Resize += (_, _) =>
+        {
+            if (!ShowInTaskbar && WindowState == FormWindowState.Minimized) Hide();
+        };
         Text = "Webby Settings";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -197,7 +203,24 @@ sealed class SettingsForm : Form
     private void BuildGeneralTab()
     {
         var rows = Rows();
-        rows.Controls.Add(launchAtLogin, 0, 0);
+        var visibility = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        visibility.Controls.Add(launchAtLogin);
+        visibility.Controls.Add(showInTaskbar);
+        rows.Controls.Add(visibility, 0, 0);
+        showInTaskbar.Click += (_, _) =>
+        {
+            try
+            {
+                Preferences.Save(new WindowSettings(showInTaskbar.Checked));
+                ShowInTaskbar = showInTaskbar.Checked;
+                Activate();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                showInTaskbar.Checked = ShowInTaskbar;
+                MessageBox.Show(this, "Webby couldn’t save the taskbar setting.", "Webby");
+            }
+        };
         rows.Controls.Add(Hint("Start Webby in the system tray when you sign in, and restore the saved wallpaper."), 0, 1);
         rows.Controls.Add(Heading("Keep awake"), 0, 2);
         rows.Controls.Add(keepAwake, 0, 3);

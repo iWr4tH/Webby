@@ -9,6 +9,8 @@ sealed class WallpaperContext : ApplicationContext
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip trayMenu = new();
     private readonly SettingsForm settings;
+    private readonly SynchronizationContext ui;
+    private bool settingsInitialized;
     // Display and child-window events are the fast path. Keep a slower check
     // for missed notifications and Explorer replacing only part of the desktop.
     private const int HealthInterval = 15000;
@@ -32,7 +34,8 @@ sealed class WallpaperContext : ApplicationContext
         {
             if (args.CloseReason != CloseReason.UserClosing || exiting) return;
             args.Cancel = true;
-            settings.WindowState = FormWindowState.Minimized;
+            if (settings.ShowInTaskbar) settings.WindowState = FormWindowState.Minimized;
+            else settings.Hide();
         };
 
         trayMenu.Items.Add("Wallpaper Settings…", null, (_, _) => ShowSettings(SettingsTab.Wallpaper));
@@ -51,8 +54,8 @@ sealed class WallpaperContext : ApplicationContext
         };
         tray.DoubleClick += (_, _) => ShowSettings();
 
-        // Create a handle even when starting from login so system events can reach the UI thread.
-        _ = settings.Handle;
+        // ShowInTaskbar can recreate the form handle. Dispatch through the UI thread instead.
+        ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
         SystemEvents.PowerModeChanged += PowerModeChanged;
         SystemEvents.SessionSwitch += SessionSwitch;
@@ -68,11 +71,15 @@ sealed class WallpaperContext : ApplicationContext
 
     private void ShowSettings(SettingsTab? tab = null)
     {
-        if (!settings.Visible) settings.Populate(desired, connected);
+        if (!settingsInitialized)
+        {
+            settings.Populate(desired, connected);
+            settingsInitialized = true;
+        }
         settings.RefreshGeneral();
         if (tab is SettingsTab chosen) settings.ShowTab(chosen);
-        settings.Show();
         if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
+        settings.Show();
         settings.Activate();
     }
 
@@ -138,15 +145,7 @@ sealed class WallpaperContext : ApplicationContext
 
     private void PostToUi(Action action)
     {
-        if (!settings.IsHandleCreated || settings.IsDisposed) return;
-        try
-        {
-            settings.BeginInvoke(() => { if (!exiting) action(); });
-        }
-        catch (InvalidOperationException) when (!settings.IsHandleCreated || settings.IsDisposed)
-        {
-            // The settings window was disposed while a Windows notification was arriving.
-        }
+        if (!exiting) ui.Post(_ => { if (!exiting) action(); }, null);
     }
 
     private void RetryDesktop()

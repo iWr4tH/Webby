@@ -20,7 +20,7 @@ extension Defaults.Keys {
 	static let isBrowsingMode = Key<Bool>("isBrowsingMode", default: false)
 
 	// Settings
-	static let hideMenuBarIcon = Key<Bool>("hideMenuBarIcon", default: false)
+	static let showInDock = Key<Bool>("showInDock", default: true)
 	static let opacity = Key<Double>("opacity", default: 1)
 	static let reloadInterval = Key<Double?>("reloadInterval")
 	static let display = Key<Display?>("display")

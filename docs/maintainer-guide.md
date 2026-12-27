@@ -62,7 +62,9 @@ Windows shared tests cover resource extraction, import, removal and preference m
 
 Wallpaper and screen saver have independent defaults and display assignments. Keep assignments keyed to persistent monitor IDs. One display and Span always use the main website and preserve assignments for later. In Repeat, each selected display uses its assigned site or the default. A missing assignment or removed saved website falls back to the default.
 
-The Mac app stays in the Dock while running and clicking the Dock icon opens settings. Windows keeps the settings window on its taskbar when minimized. Both also provide a menu bar or tray icon. Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
+In General, toggle **Show in Dock** on macOS or **Show in taskbar** on Windows while Orbital Dawn spans three displays. Check that Settings stays usable and the video continues without a restart. Close Settings, reopen from the menu bar or tray, and repeat after minimizing. Test both values across quit and relaunch. Check that launch at login stays unchanged and the menu bar or tray still offers Quit. On Mac, check that the Dock icon reopens Settings when enabled and that the menu bar can pause, select a scene and resume when hidden. On Windows, also test a tray-only login and check that toggling the taskbar button preserves unsaved edits and leaves the wallpaper surfaces intact.
+
+Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
 
 ## Settings layout
 

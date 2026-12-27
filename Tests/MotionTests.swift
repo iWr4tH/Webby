@@ -146,6 +146,20 @@ struct MotionTests {
 			}
 			print("Three layers ready for \(slices[0].playback!.movie.lastPathComponent), time \(shared.currentTime().seconds)")
 			precondition(shared.currentTime().seconds > 0.25)
+			if clip.id == "Orbit" {
+				let originalPolicy = NSApp.activationPolicy()
+				for policy in [NSApplication.ActivationPolicy.regular, .accessory, .regular] {
+					let position = shared.currentTime().seconds
+					let item = shared.currentItem
+					precondition(NSApp.setActivationPolicy(policy))
+					try await Task.sleep(for: .milliseconds(300))
+					precondition(NSApp.activationPolicy() == policy)
+					precondition(layers.allSatisfy { $0.player === shared })
+					precondition(shared.currentItem === item && shared.currentTime().seconds > position)
+				}
+				_ = NSApp.setActivationPolicy(originalPolicy)
+				print("Orbital Dawn continued on one player across Dock visibility changes.")
+			}
 			// A brief cover must not tear down layers. Leave two panes
 			// covered through the grace period, then rejoin a running queue.
 			for panel in panels.prefix(2) { panel.exposed = false }

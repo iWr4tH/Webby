@@ -272,6 +272,14 @@ try
     Expect(!Directory.Exists(folder), "Interrupted staging folders can be recovered.");
     try { movies.Stage(invalid, new CancellationToken(true)); throw new InvalidOperationException("Copied after cancellation."); }
     catch (OperationCanceledException) { Expect(movies.Imports().Length == 0, "Cancelled copy stays out of the library."); }
+    var windowPath = Path.Combine(motionRoot.FullName, "window.json");
+    Expect(Preferences.Read(windowPath, new WindowSettings()).ShowInTaskbar, "Existing installs show Settings in the taskbar.");
+    foreach (bool visible in new[] { false, true })
+    {
+        File.WriteAllText(windowPath, System.Text.Json.JsonSerializer.Serialize(new WindowSettings(visible)));
+        Expect(Preferences.Read(windowPath, new WindowSettings(!visible)).ShowInTaskbar == visible,
+            "Taskbar visibility survives a relaunch independently of playback.");
+    }
     var old = System.Text.Json.JsonSerializer.Deserialize<WallpaperSettings>("""{"Address":"https://example.org","Layout":0,"Displays":[],"Enabled":true}""");
     Expect(old != null && old.MotionId == null && old.Address == "https://example.org", "Old settings default to websites.");
     var updated = old! with { MotionId = "Fjord" };

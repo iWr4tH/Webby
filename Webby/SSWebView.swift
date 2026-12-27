@@ -114,12 +114,6 @@ final class SSWebView: WKWebView {
 			menu.items = menu.items.movingToEnd(menuItem)
 		}
 
-		if Defaults[.hideMenuBarIcon] {
-			menu.addCallbackItem("Show Menu Bar Icon") {
-				AppState.shared.handleMenuBarIcon()
-			}
-		}
-
 		// For the implicit “Services” menu.
 		menu.addSeparator()
 	}

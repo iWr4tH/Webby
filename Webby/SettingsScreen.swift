@@ -151,6 +151,8 @@ private struct WallpaperWebsiteSetting: View {
 }
 
 private struct GeneralSettings: View {
+	@Default(.showInDock) private var showInDock
+
 	var body: some View {
 		Form {
 			Section {
@@ -158,7 +160,20 @@ private struct GeneralSettings: View {
 				KeepAwakeSetting()
 			}
 			Section {
-				HideMenuBarIconSetting()
+				Toggle("Show in Dock", isOn: Binding(
+					get: { showInDock },
+					set: { visible in
+						let window = NSApp.keyWindow
+						guard SSApp.applyDockVisibility(visible) else { return }
+						showInDock = visible
+						// Changing to accessory can hide the active Settings window.
+						DispatchQueue.main.async {
+							SSApp.forceActivate()
+							window?.makeKeyAndOrderFront(nil)
+						}
+					}
+				))
+				.help("The menu bar icon stays available when you close Settings.")
 				Defaults.Toggle("Mute audio", key: .muteAudio)
 					.help("Mutes sound from wallpaper websites. The screen saver is always muted.")
 			}
@@ -369,21 +384,6 @@ private struct ReloadIntervalSetting: View {
 //	private var hasInterval: Binding<Bool> {
 //		$reloadInterval.isNotNil(trueSetValue: Self.defaultReloadInterval)
 //	}
-}
-
-private struct HideMenuBarIconSetting: View {
-	@State private var isShowingAlert = false
-
-	var body: some View {
-		Defaults.Toggle("Hide menu bar icon", key: .hideMenuBarIcon)
-			.onChange {
-				isShowingAlert = $0
-			}
-			.alert2(
-				"If you need to access the Webby menu, launch the app again to reveal the menu bar icon for 5 seconds.",
-				isPresented: $isShowingAlert
-			)
-	}
 }
 
 private struct WallpaperHealth: View {
