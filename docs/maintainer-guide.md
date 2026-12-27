@@ -1,6 +1,8 @@
 # Webby maintainer guide
 
 [Agent and contributor instructions](../AGENTS.md) · [Mac user guide](../readme.md) · [Windows user and build guide](../Windows/README.md)
+[Motion preview and deployment handoff](motion-handoff.md)
+
 
 ## Changes on both platforms
 
