@@ -83,6 +83,8 @@ Wallpaper and screen saver have independent defaults and display assignments. Ke
 
 In General, toggle **Show in Dock** on macOS or **Show in taskbar** on Windows while Orbital Dawn spans three displays. Check that Settings stays usable and the video continues without a restart. Close Settings, reopen from the menu bar or tray, and repeat after minimizing. Test both values across quit and relaunch. Check that launch at login stays unchanged and the menu bar or tray still offers Quit. On Mac, check that the Dock icon reopens Settings when enabled and that the menu bar can pause, select a scene and resume when hidden. On Windows, also test a tray-only login and check that toggling the taskbar button preserves unsaved edits and leaves the wallpaper surfaces intact.
 
+For Windows tray checks, start with a saved local test site, leave a different address unsaved and select a built-in from **Moving Wallpaper**. Verify one check mark, then pause, choose another scene and confirm the desktop stays clear until Resume. Choose **Use Website** and verify the saved page loads while Settings retains the draft. Try a tray-only start, an empty site, a per-display-only site and an open gallery. Check that restarting clears manual pause, lock and battery rules still apply, and the saver stays independent.
+
 Run `swift tools/draw-icons.swift` from the repository root to regenerate the Horizon design for the Mac Dock and menu bar and the Windows taskbar and tray.
 
 ## Settings layout

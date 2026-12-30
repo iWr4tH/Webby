@@ -6,6 +6,16 @@ Extract the entire ZIP, including the license and notice files, to a folder you 
 
 Webby Settings has **Wallpaper**, **Screen Saver**, and **General** tabs. The tray icon’s menu opens **Wallpaper Settings…** or **Screen Saver Settings…** directly. The wallpaper and the screen saver keep separate websites and display choices.
 
+## Tray shortcuts
+
+Right-click Webby in the taskbar’s notification area. Windows may put it under the hidden icons arrow.
+
+- **Pause Wallpaper** shows the regular desktop until you choose **Resume Wallpaper** or restart Webby. Resume reloads the selected wallpaper and still respects battery and lock restrictions.
+- **Moving Wallpaper** lists the built-in scenes. A check mark shows the current scene. Choose one to enable it with your saved moving wallpaper layout. If paused, the selection changes and waits for Resume.
+- **Use Website** returns from a scene to your saved website layout. It’s available when that layout has the addresses and displays it needs. Pending edits stay in Settings until you apply them.
+
+Close the gallery before switching sources from the tray. Use the gallery for imported videos.
+
 ## Wallpaper
 
 ### Moving wallpapers

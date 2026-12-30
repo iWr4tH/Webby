@@ -25,6 +25,7 @@ sealed class WallpaperContext : ApplicationContext
     private CancellationTokenSource? preparing;
     private bool exiting;
     private bool sessionLocked;
+    private bool manuallyPaused;
     private WallpaperActivity lastActivity;
 
     internal WallpaperContext(bool showSettings)
@@ -38,9 +39,36 @@ sealed class WallpaperContext : ApplicationContext
             else settings.Hide();
         };
 
+        var pause = new ToolStripMenuItem();
+        pause.Click += (_, _) =>
+        {
+            manuallyPaused = !manuallyPaused;
+            Render();
+        };
+        var scenes = new ToolStripMenuItem("Moving Wallpaper");
+        foreach (var clip in MotionLibrary.Bundled)
+        {
+            var item = new ToolStripMenuItem(clip.Title) { Tag = clip.Id };
+            item.Click += (_, _) => SelectSource(clip.Id);
+            scenes.DropDownItems.Add(item);
+        }
+        var website = new ToolStripMenuItem("Use Website", null, (_, _) => SelectSource(null));
+        trayMenu.Items.AddRange(new ToolStripItem[] { pause, scenes, website, new ToolStripSeparator() });
         trayMenu.Items.Add("Wallpaper Settings…", null, (_, _) => ShowSettings(SettingsTab.Wallpaper));
         trayMenu.Items.Add("Screen Saver Settings…", null, (_, _) => ShowSettings(SettingsTab.ScreenSaver));
-        trayMenu.Items.Add("Reload Wallpaper", null, (_, _) => Render());
+        var reload = trayMenu.Items.Add("Reload Wallpaper", null, (_, _) => Render());
+        trayMenu.Opening += (_, _) =>
+        {
+            pause.Text = manuallyPaused ? "Resume Wallpaper" : "Pause Wallpaper";
+            pause.Enabled = desired.Enabled;
+            reload.Enabled = GetActivity() == WallpaperActivity.Ready;
+            // A modal gallery owns its selection until it closes.
+            scenes.Enabled = settings.CanSelectTraySource && scenes.DropDownItems.Count > 0;
+            foreach (ToolStripMenuItem item in scenes.DropDownItems)
+                item.Checked = (string?)item.Tag == desired.MotionId;
+            website.Visible = desired.MotionId != null;
+            website.Enabled = settings.CanSelectTraySource && desired.CanUseWebsite(connected);
+        };
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Report a Problem…", null, (_, _) => SettingsForm.ReportProblem());
         trayMenu.Items.Add(new ToolStripSeparator());
@@ -69,13 +97,22 @@ sealed class WallpaperContext : ApplicationContext
         Render();
     }
 
+    private void EnsureSettings()
+    {
+        if (settingsInitialized) return;
+        settings.Populate(desired, connected);
+        settingsInitialized = true;
+    }
+
+    private void SelectSource(string? id)
+    {
+        EnsureSettings();
+        if (!settings.SelectTraySource(id)) ShowSettings(SettingsTab.Wallpaper);
+    }
+
     private void ShowSettings(SettingsTab? tab = null)
     {
-        if (!settingsInitialized)
-        {
-            settings.Populate(desired, connected);
-            settingsInitialized = true;
-        }
+        EnsureSettings();
         settings.RefreshGeneral();
         if (tab is SettingsTab chosen) settings.ShowTab(chosen);
         if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
@@ -87,6 +124,7 @@ sealed class WallpaperContext : ApplicationContext
     {
         bool wallpaperChanged = desired with { KeepAwake = state.KeepAwake } != state;
         desired = state;
+        if (!state.Enabled) manuallyPaused = false;
         ApplyKeepAwake();
         if (wallpaperChanged) Render();
     }
@@ -119,7 +157,8 @@ sealed class WallpaperContext : ApplicationContext
     }
 
     private WallpaperActivity GetActivity() => WallpaperPlan.Activity(desired.Enabled, sessionLocked,
-        desired.PauseOnBattery, desired.PauseOnBattery && SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline);
+        desired.PauseOnBattery, desired.PauseOnBattery && SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline,
+        manuallyPaused);
 
     private void DisplaySettingsChanged(object? sender, EventArgs args) => PostToUi(() => CheckDesktop());
 
@@ -166,6 +205,7 @@ sealed class WallpaperContext : ApplicationContext
         {
             settings.SetStatus(lastActivity switch
             {
+                WallpaperActivity.Paused => "Wallpaper is paused. Resume it from the Webby tray menu.",
                 WallpaperActivity.Locked => "Wallpaper is paused while the session is locked.",
                 WallpaperActivity.OnBattery => "Wallpaper is paused while on battery.",
                 _ => "Wallpaper is off."

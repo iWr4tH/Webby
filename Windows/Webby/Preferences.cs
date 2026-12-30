@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Text.Json;
 
 namespace Webby;
@@ -32,6 +33,11 @@ record WallpaperSettings(string Address, WallpaperLayout Layout, string[] Displa
         {
             MotionId = id, LastMotionId = id, MotionLayout = draft.MotionLayout, MotionDisplays = draft.MotionDisplays
         };
+
+    internal bool CanUseWebsite(Display[] available) =>
+        Displays != null && WallpaperPlan.HasDisplaySelection(Displays) && (string.IsNullOrWhiteSpace(Address)
+            ? WallpaperPlan.CanOmitMainWebsite(available, Displays, Layout, DisplayWebsites)
+            : Website.TryAddress(Address, new Size(100, 100)) != null);
 
     internal Display[] Selected(Display[] available) =>
         MotionId != null && MotionDisplays == null ? available : WallpaperPlan.Select(available,

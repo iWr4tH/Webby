@@ -235,7 +235,7 @@ sealed class SettingsForm : Form
         updateButtons.Controls.Add(reportProblem);
         rows.Controls.Add(updateButtons, 0, 8);
         rows.Controls.Add(updateStatus, 0, 9);
-        rows.Controls.Add(Hint("Webby’s tray icon reopens settings, reloads the wallpaper, or exits Webby. "
+        rows.Controls.Add(Hint("Right-click Webby’s tray icon to pause, resume, change scenes or open Settings. "
             + "Windows may place it in the hidden icons area (^) of the taskbar."), 0, 10);
         generalTab.Controls.Add(rows);
 
@@ -423,17 +423,32 @@ sealed class SettingsForm : Form
         });
     }
 
-    private void SaveWallpaper(WallpaperSettings next)
+    internal bool CanSelectTraySource => openGallery == null && Enabled;
+
+    internal bool SelectTraySource(string? id)
+    {
+        // Apply only the saved layout. Leave the form's edits pending for Apply.
+        RememberLayout();
+        var next = stored.ApplySource(stored, id) with { Enabled = true };
+        if (!SaveWallpaper(next)) return false;
+        SwitchSource(id);
+        enabled.Checked = true;
+        return true;
+    }
+
+    private bool SaveWallpaper(WallpaperSettings next)
     {
         try
         {
             Preferences.Save(next);
             stored = next;
             onApply(next);
+            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             SetStatus("Webby couldn’t save the settings.");
+            return false;
         }
     }
 

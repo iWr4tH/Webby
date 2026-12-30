@@ -381,12 +381,30 @@ Expect(MotionPreviewPlan.Create([], auto, null, false).Canvases.Length == 0, "No
 Expect(MotionPreviewPlan.PreviewSource(gallery.Bounds.Size) == new Size(3840, 900)
     && MotionPreviewPlan.PreviewSource(staggered[1].Bounds.Size) == new Size(1920, 1080), "Preview uses the smaller matching variant.");
 var applied = new WallpaperSettings("https://example.org", WallpaperLayout.Normal, ["1"], true, MotionId: "Fjord");
+Expect(WallpaperPlan.Activity(true, false, true, false, true) == WallpaperActivity.Paused,
+    "Unlocking or restoring power cannot override a tray pause.");
+Expect(WallpaperPlan.Activity(true, false, true, true, false) == WallpaperActivity.OnBattery,
+    "Tray resume still honors battery pause.");
+Expect(WallpaperPlan.Activity(true, true, false, false, false) == WallpaperActivity.Locked,
+    "Tray resume still honors lock.");
+Expect(applied.CanUseWebsite(hd) && !(applied with { Address = "" }).CanUseWebsite(hd)
+    && !(applied with { Displays = [] }).CanUseWebsite(hd)
+    && !(applied with { Address = "file:///x" }).CanUseWebsite(hd), "Tray requires a usable saved site.");
+var assignedOnly = applied with { Address = "", Layout = WallpaperLayout.Repeat,
+    DisplayWebsites = new() { ["1"] = "https://example.org" } };
+Expect(assignedOnly.CanUseWebsite(hd) && !(assignedOnly with { Layout = WallpaperLayout.Span }).CanUseWebsite(hd),
+    "Only per-display layouts can use assignments alone from the tray.");
 var edits = applied.RememberLayout(true, WallpaperLayout.Repeat, hd, ["2"])
     .RememberLayout(false, WallpaperLayout.Span, hd, ["1", "3"]) with { Address = "https://new.example", DisplayWebsites = displayWebsites };
 var changed = applied.ApplySource(edits, "Orbit");
 Expect(changed.MotionId == "Orbit" && changed.MotionLayout == WallpaperLayout.Repeat && changed.Selected(hd).Single() == hd[1]
     && changed.Address == applied.Address && changed.DisplayWebsites == null && changed.Layout == applied.Layout,
     "Set commits motion without committing pending website changes.");
+var traySite = changed.ApplySource(changed, null);
+var trayScene = traySite.ApplySource(traySite, "Fjord");
+Expect(traySite.LastMotionId == "Orbit" && traySite.MotionId == null && traySite.Address == applied.Address
+    && trayScene.MotionLayout == changed.MotionLayout && trayScene.MotionDisplays == changed.MotionDisplays
+    && trayScene.Displays == applied.Displays, "Tray switches reuse saved settings for each source.");
 var restored = changed.ApplySource(edits, null);
 Expect(restored.MotionId == null && restored.LastMotionId == "Orbit" && restored.MotionDisplays!.Single() == "2"
     && restored.Layout == WallpaperLayout.Span && restored.Displays.SequenceEqual(["1", "3"]) && restored.Address == edits.Address,

@@ -7,16 +7,17 @@ enum WallpaperLayout { Normal, Repeat, Span, Fill, Tile, Automatic }
 record Display(string Id, Rectangle Bounds);
 record Surface(Rectangle Bounds, Rectangle[] Clip, string? DisplayId = null);
 
-enum WallpaperActivity { Off, Locked, OnBattery, Ready }
+enum WallpaperActivity { Off, Locked, OnBattery, Paused, Ready }
 
 static class WallpaperPlan
 {
     internal static bool HasDisplaySelection(IEnumerable<string> saved) =>
         saved.Any(id => !string.IsNullOrWhiteSpace(id));
 
-    internal static WallpaperActivity Activity(bool enabled, bool locked, bool pauseOnBattery, bool usingBattery)
+    internal static WallpaperActivity Activity(bool enabled, bool locked, bool pauseOnBattery, bool usingBattery, bool manuallyPaused = false)
     {
         if (!enabled) return WallpaperActivity.Off;
+        if (manuallyPaused) return WallpaperActivity.Paused;
         if (locked) return WallpaperActivity.Locked;
         return pauseOnBattery && usingBattery ? WallpaperActivity.OnBattery : WallpaperActivity.Ready;
     }
